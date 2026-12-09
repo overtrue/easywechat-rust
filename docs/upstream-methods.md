@@ -384,7 +384,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `ResponseValidator::__construct` | `Pay` uses merchant verification keys. | P2 |
 | `ResponseValidator::validate` | `Pay::request_v3_verified` verifies ordinary responses including 204 and signed non-2xx. Unsigned errors return status only. | P2 |
 | `Utils::__construct` | Utility methods belong to `Merchant`. | P3, P5 |
-| `Utils::buildBridgeConfig` | `Merchant::bridge_config` with an explicit algorithm. | P3, P5 |
+| `Utils::buildBridgeConfig` | `Merchant::bridge_config` with an explicit algorithm. | P3 (fixed v2 vectors), P5 (direct RSA and v2 calls; exact v2 fields and independent MD5 and HMAC-SHA256 recomputation) |
 | `Utils::buildSdkConfig` | `Merchant::sdk_config`; emits `timestamp`, and v2 signs `timeStamp`. | P5 (exact v2 fields and independent MD5 and HMAC-SHA256 recomputation using the returned `timestamp` and `nonceStr`) |
 | `Utils::buildMiniAppConfig` | `Merchant::mini_app_config`. | P5 (direct RSA and v2 calls; exact v2 fields and independently recomputed MD5 and HMAC-SHA256 signatures) |
 | `Utils::buildAppConfig` | `Merchant::app_config`; `partnerid` preserves the merchant ID as a string. | P5 |

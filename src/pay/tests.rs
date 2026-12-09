@@ -1020,23 +1020,33 @@ fn v2_invocation_configs_sign_time_stamp_and_emit_distinct_fields() {
         (PaySignType::Md5, "MD5"),
         (PaySignType::HmacSha256, "HMAC-SHA256"),
     ] {
+        let bridge = merchant
+            .bridge_config("wx-prepay-fixture", "wx-test-app", algorithm)
+            .unwrap();
         let mini_app = merchant
             .mini_app_config("wx-prepay-fixture", "wx-test-app", algorithm)
             .unwrap();
         let sdk = merchant
             .sdk_config("wx-prepay-fixture", "wx-test-app", algorithm)
             .unwrap();
-        for (config, timestamp_field) in [(mini_app, "timeStamp"), (sdk, "timestamp")] {
+        for (config, timestamp_field) in [
+            (bridge, "timeStamp"),
+            (mini_app, "timeStamp"),
+            (sdk, "timestamp"),
+        ] {
             let timestamp = config[timestamp_field].as_str().unwrap();
             assert!(timestamp.parse::<u64>().unwrap() > 0);
             let nonce = config["nonceStr"].as_str().unwrap();
             assert_eq!(nonce.len(), 32);
             assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
 
-            // Both APIs sign timeStamp, even when the JS-SDK returns timestamp.
+            // The signed field is timeStamp even when the JS-SDK returns timestamp.
+            let app_id = config["appId"].as_str().unwrap();
+            let package = config["package"].as_str().unwrap();
+            let returned_sign_type = config["signType"].as_str().unwrap();
             let message = format!(
-                "appId=wx-test-app&nonceStr={nonce}&package=prepay_id=wx-prepay-fixture\
-                 &signType={sign_type}&timeStamp={timestamp}&key={V2_KEY}"
+                "appId={app_id}&nonceStr={nonce}&package={package}\
+                 &signType={returned_sign_type}&timeStamp={timestamp}&key={V2_KEY}"
             );
             let signature = match algorithm {
                 PaySignType::Md5 => hex::encode_upper(Md5::digest(message.as_bytes())),
