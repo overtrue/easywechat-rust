@@ -401,6 +401,69 @@ async fn explicit_ticket_refresh_fetches_once_and_missing_ticket_is_redacted() {
 }
 
 #[tokio::test]
+async fn js_sdk_config_signs_with_its_generated_nonce_and_timestamp() {
+    use ring::digest;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const TICKET: &str = "fixed-js-sdk-ticket";
+    const URL: &str = "https://EXAMPLE.com:443/a%2fb?b=2&a=%20";
+
+    let transport = FixtureTransport::new(&[]);
+    let app = OfficialAccount::new("mock-appid", "secret")
+        .unwrap()
+        .with_transport(transport.clone())
+        .unwrap()
+        .with_ticket_provider(Arc::new(FixedToken::new(TICKET).unwrap()));
+    let unix_seconds = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let before = unix_seconds();
+    let config = app
+        .js_sdk_config(
+            &format!("{URL}#ignored"),
+            &["scanQRCode"],
+            &["wx-open-launch-weapp"],
+            true,
+        )
+        .await
+        .unwrap();
+    let after = unix_seconds();
+
+    assert!((before..=after).contains(&config.timestamp));
+    assert_eq!(config.nonce_str.len(), 32);
+    assert!(config
+        .nonce_str
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit()));
+    let canonical = format!(
+        "jsapi_ticket={TICKET}&noncestr={}&timestamp={}&url={URL}",
+        config.nonce_str, config.timestamp,
+    );
+    let signature = hex::encode(digest::digest(
+        &digest::SHA1_FOR_LEGACY_USE_ONLY,
+        canonical.as_bytes(),
+    ));
+    let wire = serde_json::to_value(&config).unwrap();
+    assert_eq!(
+        wire,
+        json!({
+            "appId": "mock-appid",
+            "nonceStr": config.nonce_str,
+            "timestamp": config.timestamp,
+            "signature": signature,
+            "url": URL,
+            "jsApiList": ["scanQRCode"],
+            "openTagList": ["wx-open-launch-weapp"],
+            "debug": true,
+        })
+    );
+    assert!(transport.requests().is_empty());
+}
+
+#[tokio::test]
 async fn custom_ticket_source_survives_transport_and_application_token_replacement() {
     let transport = FixtureTransport::new(&[]);
     let app = OfficialAccount::new("mock-appid", "secret")
