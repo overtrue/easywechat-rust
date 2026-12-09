@@ -65,7 +65,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 - **O3:** `global_retry_applies_to_business_calls_but_not_credential_or_login_exchanges`, `expired_application_token_is_rotated_and_replayed_once`
 - **O4:** `application_callback_access_requires_signatures_and_can_reply_without_closures`, `delegated_callback_receiver_can_differ_from_application_id`
 - **O5:** `authorization_urls_encode_redirects_and_require_explicit_state`, `oauth_exchange_refresh_userinfo_and_validation_use_user_tokens`, `component_oauth_is_a_distinct_protocol_and_checks_state`
-- **O6:** `authorizer_app_supports_api_and_tickets_but_not_direct_exchange`, `explicit_ticket_refresh_fetches_once_and_missing_ticket_is_redacted`, `js_sdk_config_signs_with_its_generated_nonce_and_timestamp`, `custom_ticket_source_survives_transport_and_application_token_replacement`; [signature fixture](../src/official_account/js_sdk.rs) `matches_upstream_fixture_and_wire_names`.
+- **O6:** `authorizer_app_supports_api_and_tickets_but_not_direct_exchange`, `standalone_js_api_tickets_cache_independently_even_with_the_same_client`, `explicit_ticket_refresh_fetches_once_and_missing_ticket_is_redacted`, `js_sdk_config_signs_with_its_generated_nonce_and_timestamp`, `custom_ticket_source_survives_transport_and_application_token_replacement`; [signature fixture](../src/official_account/js_sdk.rs) `matches_upstream_fixture_and_wire_names`.
 
 | PHP method | Rust entry and behavior | Evidence |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `JsApiTicket::getTicket` | `TokenProvider::token` on `JsApiTicket`. The constructor takes an already scoped `ApiClient`; inherited application-token methods belong to the separate provider. | O6 |
 | `JsApiTicket::refreshTicket` | `JsApiTicket::refresh`. | O6 |
 | `JsApiTicket::configSignature` | `JsSdkConfig::sign` / `js_sdk_config_with_nonce`; signs the unnormalized URL before `#`. | O6 |
-| `JsApiTicket::getKey` | Per-instance cache; see `AccessToken::getKey`. | O6 (reuse) |
+| `JsApiTicket::getKey` | `JsApiTicket` owns its cache per instance; no string cache key. | O6 (two independently constructed providers sharing the same client each fetch once and retain their own ticket) |
 | `Server::__construct` | `CallbackServer::new` with `CallbackConfig`; `encrypted_only` is explicit. | O4 |
 | `Server::serve` | `CallbackServer::serve_http` / `serve`; the HTTP adapter requires GET for the challenge and POST for delivery. | O4 and `http_adapter_routes_only_get_to_the_challenge_and_bounds_posts` in [callback tests](../src/callback/tests.rs) |
 | `Server::addMessageListener` | `CallbackServer::on_message`. | [Callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |

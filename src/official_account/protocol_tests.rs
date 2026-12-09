@@ -7,11 +7,13 @@ use reqwest::{Method, StatusCode};
 use serde_json::{json, Value};
 
 use super::{
+    js_sdk::JsApiTicket,
     oauth::{OAuth, Scope},
     AccessTokenProvider, Config, OfficialAccount, TokenMode,
 };
 use crate::kernel::{
-    ApiError, FixedToken, HttpRequest, HttpResponse, RetryOptions, TokenProvider, Transport,
+    ApiClient, ApiError, FixedToken, HttpRequest, HttpResponse, RetryOptions, TokenProvider,
+    Transport,
 };
 
 /// Offline transport: exhausting fixtures is an error, never a network fallback.
@@ -427,6 +429,48 @@ async fn authorizer_app_supports_api_and_tickets_but_not_direct_exchange() {
     assert_eq!(requests[0].url.path(), "/cgi-bin/ticket/getticket");
     assert_eq!(query(&requests[0])["type"], "jsapi");
     assert_eq!(query(&requests[0])["access_token"], "authorizer-token");
+}
+
+#[tokio::test]
+async fn standalone_js_api_tickets_cache_independently_even_with_the_same_client() {
+    let transport = FixtureTransport::new(&[
+        r#"{"ticket":"first-ticket","expires_in":7200}"#,
+        r#"{"ticket":"second-ticket","expires_in":7200}"#,
+    ]);
+    let client = ApiClient::new("https://api.weixin.qq.com")
+        .unwrap()
+        .with_transport(transport.clone())
+        .with_token(
+            "access_token",
+            Arc::new(FixedToken::new("api-token").unwrap()),
+        );
+    let first = JsApiTicket::new(client.clone());
+    let second = JsApiTicket::new(client);
+
+    assert_eq!(first.token().await.unwrap().expose_secret(), "first-ticket");
+    assert_eq!(transport.requests().len(), 1);
+    assert_eq!(
+        second.token().await.unwrap().expose_secret(),
+        "second-ticket"
+    );
+    assert_eq!(transport.requests().len(), 2);
+    assert_eq!(first.token().await.unwrap().expose_secret(), "first-ticket");
+    assert_eq!(
+        second.token().await.unwrap().expose_secret(),
+        "second-ticket"
+    );
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 2);
+    let expected_query = BTreeMap::from([
+        ("access_token".into(), "api-token".into()),
+        ("type".into(), "jsapi".into()),
+    ]);
+    for request in requests.iter() {
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(request.url.path(), "/cgi-bin/ticket/getticket");
+        assert_eq!(query(request), expected_query);
+    }
 }
 
 #[tokio::test]
