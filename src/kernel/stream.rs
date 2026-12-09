@@ -184,9 +184,29 @@ impl From<HttpResponse> for StreamingResponse {
 mod tests {
     use futures_util::{stream, StreamExt};
     use http_body_util::StreamBody;
-    use tokio::sync::oneshot;
+    use tokio::{fs, sync::oneshot};
 
     use super::*;
+
+    #[tokio::test]
+    async fn writes_streamed_download_to_file_without_changing_bytes() {
+        let frames = [b"\x00\xff\r\n".as_slice(), b"body\x80", b"\x00\n"]
+            .map(|chunk| Ok(Frame::data(Bytes::from_static(chunk))));
+        let body = StreamBody::new(stream::iter(frames));
+        let mut response = StreamingResponse::new(Response::new(body));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("download.bin");
+        let mut file = fs::File::create(&path).await.unwrap();
+
+        response.write_to(&mut file).await.unwrap();
+        file.flush().await.unwrap();
+        drop(file);
+
+        assert_eq!(
+            fs::read(&path).await.unwrap(),
+            b"\x00\xff\r\nbody\x80\x00\n"
+        );
+    }
 
     #[tokio::test]
     async fn dropping_response_releases_the_unread_body() {

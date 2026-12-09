@@ -459,7 +459,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 - **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`
 - **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `buffered_response_can_be_decoded_without_changing_its_wire_text`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
-- **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `dropping_response_releases_the_unread_body`.
+- **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `writes_streamed_download_to_file_without_changing_bytes`, `dropping_response_releases_the_unread_body`.
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
 - **H6:** `generic_requests_send_the_selected_method_and_body_encoding`
 
@@ -511,7 +511,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::toStream` | `execute_stream[_unchecked]` then `into_http` or `next_chunk`. | H4 |
 | `Response::toDataUrl` | `ApiResponse::data_url`; assumes `application/octet-stream` when content type is absent. | H2 |
 | `Response::toPsrResponse` | `ApiResponse::into_http`, `HttpResponse::into_http`, or `StreamingResponse::into_http`. | H2, H4 |
-| `Response::saveAs` | `StreamingResponse::write_to` with a caller-opened file or `tokio::fs::write` with `ApiResponse::bytes`. | H4 (`write_to` after the initial chunk), [Pay bill write](../src/pay/tests.rs) `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest` |
+| `Response::saveAs` | `StreamingResponse::write_to` with a caller-opened file or `tokio::fs::write` with `ApiResponse::bytes`. | H4 (`writes_streamed_download_to_file_without_changing_bytes` checks the completed temporary file byte-for-byte across multiple binary frames) |
 | `Response::offsetExists`, `offsetGet` | Decode to a `Value`, then use `get`. | H2 (explicit null versus missing) |
 | `Response::offsetSet`, `offsetUnset` | `ApiResponse` is immutable; update a separate decoded value. | H2 (replace and remove fields in the decoded JSON without changing the response) |
 | `Response::__call` | No dynamic proxy to the transport response. | — |
