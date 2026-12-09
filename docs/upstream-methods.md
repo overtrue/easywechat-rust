@@ -196,7 +196,7 @@ Socialite releases use POST there. W4 checks the Rust wire behavior offline.
 
 Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 
-- **C1:** `preserves_raw_ticket_request_and_decrypts_only_after_verification`, `server_persists_ticket_before_user_handlers`, `json_platform_server_only_persists_tickets_with_the_ticket_info_type`, `dispatches_all_special_authorization_events`, `url_challenge_requires_a_valid_plain_signature`
+- **C1:** `preserves_raw_ticket_request_and_decrypts_only_after_verification`, `ticket_store_namespaces_isolate_the_same_app_id_on_a_shared_backend`, `server_persists_ticket_before_user_handlers`, `json_platform_server_only_persists_tickets_with_the_ticket_info_type`, `dispatches_all_special_authorization_events`, `url_challenge_requires_a_valid_plain_signature`
 - **C2:** `uses_ticket_to_get_component_token_then_exchanges_authorization`, `rejected_component_token_replays_once_with_a_fresh_token`, `forced_component_refresh_uses_latest_ticket_for_existing_clients`, `generic_component_client_preserves_endpoint_access`
 - **C3:** `refreshes_rotated_authorizer_credentials_and_reuses_cached_provider`, `explicit_authorizer_refresh_returns_the_full_response_after_caching`, `new_authorization_replaces_stale_refresh_credential`, `in_flight_rotation_cannot_overwrite_reauthorization_in_a_shared_store`
 - **C4:** `create_pre_authorization_url_fetches_code_with_component_token_and_preserves_redirect`, `preauthorization_and_oauth_use_distinct_urls_and_token_sources`, `rejects_wechat_errors_incomplete_tokens_and_wrong_oauth_user`, `rejects_invalid_redirects_and_redacts_secrets`
@@ -414,7 +414,7 @@ in the product tables. PHP aliases are listed together with their target.
 | `InteractWithCache::getCacheLifetime` | Credentials expose `Token::expires_in`; no application-wide TTL getter. | `parses_and_redacts_the_token` in [Official Account](../src/official_account.rs) |
 | `InteractWithCache::setCacheLifetime` | Built-in credential TTL follows protocol expiry with a safety margin; set other policies in a provider/store. | [Token tests](../src/kernel/token.rs) `expires_with_safety_margin_and_failed_refresh_keeps_valid_token` |
 | `InteractWithCache::getCacheNamespace` | No global namespace; `TokenCache` scopes by instance. | O2, M1 |
-| `InteractWithCache::setCacheNamespace` | Custom stores specify their storage key space. | — |
+| `InteractWithCache::setCacheNamespace` | Set the namespace on a caller-owned store, for example a `TicketStore` injected with `OpenPlatform::with_ticket_store`. | C1 ([`ticket_store_namespaces_isolate_the_same_app_id_on_a_shared_backend`](../src/open_platform/tests.rs): two stores share a backend and component ID, but each sees only its namespace's ticket) |
 | `InteractWithCache::getCache` | No application-level cache service getter; use `TokenCache` or retain the injected store. | — |
 | `InteractWithCache::setCache` | Inject a token provider or the applicable ticket/authorizer store. Built-in caching is in-process. | O2, O6; [component fixtures](../src/open_platform/tests.rs) |
 | `InteractWithClient::getClient` | Product `client` or the explicitly scoped client factory. | Product protocol tests |

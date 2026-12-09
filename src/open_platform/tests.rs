@@ -126,6 +126,59 @@ async fn preserves_raw_ticket_request_and_decrypts_only_after_verification() {
         .is_err());
 }
 
+#[test]
+fn ticket_store_namespaces_isolate_the_same_app_id_on_a_shared_backend() {
+    struct NamespacedTickets {
+        namespace: &'static str,
+        backend: Arc<MemoryTicketStore>,
+    }
+
+    impl TicketStore for NamespacedTickets {
+        fn get(&self, app_id: &str) -> Result<Option<String>, ApiError> {
+            self.backend.get(&format!("{}:{app_id}", self.namespace))
+        }
+
+        fn set(&self, app_id: &str, ticket: &str, ttl: Duration) -> Result<(), ApiError> {
+            self.backend
+                .set(&format!("{}:{app_id}", self.namespace), ticket, ttl)
+        }
+    }
+
+    let backend = Arc::new(MemoryTicketStore::default());
+    let store = |namespace| {
+        Arc::new(NamespacedTickets {
+            namespace,
+            backend: backend.clone(),
+        })
+    };
+    let first = platform().with_ticket_store(store("first"));
+    let second_store = store("second");
+    let second = platform().with_ticket_store(second_store.clone());
+    assert_eq!(first.app_id(), second.app_id());
+
+    let (query, body) = ticket_callback();
+    first.handle_callback(&query, &body).unwrap();
+    assert_eq!(second.verify_ticket().unwrap_err(), ApiError::MissingTicket);
+
+    second_store
+        .set(second.app_id(), "second-ticket", TICKET_LIFETIME)
+        .unwrap();
+    for (namespace, app, ticket) in [
+        ("first", &first, "ticket-fixture-123"),
+        ("second", &second, "second-ticket"),
+    ] {
+        assert_eq!(app.verify_ticket().unwrap(), ticket);
+        assert_eq!(
+            backend
+                .get(&format!("{namespace}:{}", app.app_id()))
+                .unwrap()
+                .as_deref(),
+            Some(ticket)
+        );
+    }
+    assert_eq!(backend.get(first.app_id()).unwrap(), None);
+}
+
 #[tokio::test]
 async fn server_persists_ticket_before_user_handlers() {
     use bytes::Bytes;
