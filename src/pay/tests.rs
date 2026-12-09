@@ -996,6 +996,51 @@ fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
     assert_eq!(params, fields(&[("sr", code)]));
 }
 
+#[test]
+fn mini_app_v2_config_returns_exact_fields_and_valid_signatures() {
+    use md5::{Digest, Md5};
+    use ring::hmac;
+
+    let merchant = merchant();
+    for (algorithm, sign_type) in [
+        (PaySignType::Md5, "MD5"),
+        (PaySignType::HmacSha256, "HMAC-SHA256"),
+    ] {
+        let config = merchant
+            .mini_app_config("wx-prepay-fixture", "wx-test-app", algorithm)
+            .unwrap();
+        let timestamp = config["timeStamp"].as_str().unwrap();
+        assert!(timestamp.parse::<u64>().unwrap() > 0);
+        let nonce = config["nonceStr"].as_str().unwrap();
+        assert_eq!(nonce.len(), 32);
+        assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+
+        let message = format!(
+            "appId=wx-test-app&nonceStr={nonce}&package=prepay_id=wx-prepay-fixture\
+             &signType={sign_type}&timeStamp={timestamp}&key={V2_KEY}"
+        );
+        let signature = match algorithm {
+            PaySignType::Md5 => hex::encode_upper(Md5::digest(message.as_bytes())),
+            PaySignType::HmacSha256 => {
+                let key = hmac::Key::new(hmac::HMAC_SHA256, V2_KEY.as_bytes());
+                hex::encode_upper(hmac::sign(&key, message.as_bytes()).as_ref())
+            }
+            PaySignType::Rsa => unreachable!("only v2 algorithms are tested here"),
+        };
+        assert_eq!(
+            config,
+            json!({
+                "appId": "wx-test-app",
+                "timeStamp": timestamp,
+                "nonceStr": nonce,
+                "package": "prepay_id=wx-prepay-fixture",
+                "signType": sign_type,
+                "paySign": signature,
+            })
+        );
+    }
+}
+
 #[tokio::test]
 async fn production_v2_transport_presents_the_merchant_identity_to_a_loopback_peer() {
     use rustls::{
