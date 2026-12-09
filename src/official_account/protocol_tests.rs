@@ -252,6 +252,44 @@ async fn legacy_cache_and_stable_cache_are_separate() {
 }
 
 #[tokio::test]
+async fn standalone_legacy_token_provider_fetches_with_supplied_credentials_and_caches() {
+    const APP_ID: &str = "legacy-app";
+    const SECRET: &str = "fixture-secret+A/B=&";
+
+    let transport =
+        FixtureTransport::new(&[r#"{"access_token":"legacy-token","expires_in":7200}"#]);
+    let provider = AccessTokenProvider::new(APP_ID, SECRET, TokenMode::Legacy)
+        .unwrap()
+        .with_transport(transport.clone());
+    assert!(transport.requests().is_empty());
+
+    for _ in 0..2 {
+        assert_eq!(
+            provider.token().await.unwrap().expose_secret(),
+            "legacy-token"
+        );
+    }
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 1);
+    let request = &requests[0];
+    assert_eq!(request.method, Method::GET);
+    assert_eq!(request.url.scheme(), "https");
+    assert_eq!(request.url.host_str(), Some("api.weixin.qq.com"));
+    assert_eq!(request.url.path(), "/cgi-bin/token");
+    assert_eq!(request.url.query_pairs().count(), 3);
+    assert_eq!(
+        query(request),
+        BTreeMap::from([
+            ("appid".into(), APP_ID.into()),
+            ("secret".into(), SECRET.into()),
+            ("grant_type".into(), "client_credential".into()),
+        ])
+    );
+    assert!(request.body.is_empty());
+}
+
+#[tokio::test]
 async fn explicit_legacy_refresh_replaces_a_still_valid_cached_token() {
     let transport = FixtureTransport::new(&[
         r#"{"access_token":"legacy-1","expires_in":7200}"#,
