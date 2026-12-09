@@ -432,7 +432,7 @@ in the product tables. PHP aliases are listed together with their target.
 | `InteractWithHandlers::prepend`, `prependHandler` | Register the handler first when constructing the server. No prepend to an existing chain. | Same ordering test |
 | `InteractWithHandlers::getHandlers` | Keep a caller-owned registry when introspection is needed. | — |
 | `InteractWithHandlers::createHandlerItem` | Pass a typed closure; PHP callable names and class instantiation are not part of the API. | — |
-| `InteractWithHandlers::without`, `withoutHandler` | Omit the handler when building the chain; no removal by callable identity. | — |
+| `InteractWithHandlers::without`, `withoutHandler` | Omit the handler when building the chain with `CallbackServer::on`; no removal by callable identity. | [Callback tests](../src/callback/tests.rs) `rebuilding_callback_chain_omits_the_selected_handler` (the same signed XML invokes all three handlers in the full chain and only the two retained handlers, in order, in the rebuilt chain) |
 | `InteractWithHandlers::indexOf` | No callable-identity lookup. | — |
 | `InteractWithHandlers::has` | Track presence in the caller-owned registry. | — |
 | `InteractWithHandlers::when` | Use a Rust condition at registration; use `on_matching` for a per-message condition. | [Callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |

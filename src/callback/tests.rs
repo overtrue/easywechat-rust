@@ -474,6 +474,45 @@ fn handler_order_and_xml_reply_support_repeated_elements_and_escaping() {
 }
 
 #[test]
+fn rebuilding_callback_chain_omits_the_selected_handler() {
+    use std::sync::Mutex;
+
+    let vector = Vector::load("upstream_encryptor");
+    let config = CallbackConfig::new(
+        "pamtest",
+        Some("abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"),
+        "wxb11529c136998cb6",
+    )
+    .unwrap();
+    let query = vector.query();
+    let body = vector.xml();
+
+    for (omitted, expected) in [
+        (None, ["first", "optional", "last"].as_slice()),
+        (Some("optional"), ["first", "last"].as_slice()),
+    ] {
+        let mut server = CallbackServer::new(config.clone(), CallbackFormat::Xml).encrypted_only();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        for name in ["first", "optional", "last"] {
+            if omitted == Some(name) {
+                continue;
+            }
+            let calls = Arc::clone(&calls);
+            server.on(move |message| {
+                assert_eq!(message.get("Content"), Some("hello"));
+                calls.lock().unwrap().push(name);
+                Ok(CallbackReply::Continue)
+            });
+        }
+
+        let reply = server.serve(&query, body.as_bytes()).unwrap();
+        assert_eq!(reply.status, 200);
+        assert_eq!(reply.body, "success");
+        assert_eq!(calls.lock().unwrap().as_slice(), expected);
+    }
+}
+
+#[test]
 fn xml_replies_use_signed_xml_envelope_and_keep_plain_ack() {
     let config = config("app-id");
     let encryptor = Encryptor::from_config(config.clone()).unwrap();
