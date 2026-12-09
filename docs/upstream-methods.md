@@ -120,7 +120,7 @@ including JSON replies on the server. The OAuth provider is an external Socialit
 Evidence in [`work/tests.rs`](../src/work/tests.rs):
 
 - **W1:** `token_and_generic_client_use_work_host_and_cache`, `standalone_corp_token_provider_fetches_and_caches_with_supplied_credentials`, `explicit_corp_token_refresh_replaces_a_still_valid_cached_token`, `rejected_token_refreshes_and_replays_once`, `overrides_do_not_replace_direct_credentials`
-- **W2:** `ticket_signature_matches_known_vector_with_or_without_fragment`, `corp_and_agent_ticket_caches_and_signatures_are_distinct`, `work_instances_keep_separate_corp_ticket_caches_with_a_shared_transport`, `concurrently_requested_tickets_share_fetches_and_generated_config_matches_shape`
+- **W2:** `ticket_signature_matches_known_vector_with_or_without_fragment`, `corp_and_agent_ticket_caches_and_signatures_are_distinct`, `work_instances_keep_separate_corp_ticket_caches_with_a_shared_transport`, `concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_config`
 - **W3:** `injected_tickets_are_scoped_and_survive_transport_and_token_changes`
 - **W4:** `oauth_redirect_variants_encode_parameters_and_require_agent`, `oauth_exchange_fetches_user_and_private_details`, `oauth_external_user_skips_detail_calls`, `oauth_callback_rejects_wrong_state_before_any_http_request`
 - **W5:** `settings_configure_callback_and_oauth_without_exposing_secrets`, `work_callback_verifies_upstream_url_fixture`, `upstream_encrypted_xml_message_and_strict_signature`
@@ -178,7 +178,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Server::getRequestMessage` | Keep the original request at the framework boundary; verified messages are exposed separately. | — |
 | `Server::getDecryptedMessage` | `WorkServer::decode`; exact receiver and authenticated fields only. | W5, W6 |
 | `Utils::__construct` | Utility methods belong to `Work`. | — |
-| `Utils::buildJsSdkConfig` | `Work::build_js_sdk_config`; `beta` is explicit. | W2 |
+| `Utils::buildJsSdkConfig` | `Work::build_js_sdk_config`; `beta` is explicit. | W2 (independent SHA-1 using the fixture ticket and the returned nonce, timestamp and fragment-free URL; exact JSON fields) |
 | `Utils::buildJsSdkAgentConfig` | `Work::build_js_sdk_agent_config`; its deterministic signer is `agent_config_signature`. | W2 (deterministic), W3 |
 
 EasyWeChat allows Socialite `^3.5.4|^4.0.1`. The Rust QR URL and private-detail

@@ -607,7 +607,9 @@ async fn overrides_do_not_replace_direct_credentials() {
 }
 
 #[tokio::test]
-async fn concurrently_requested_tickets_share_fetches_and_generated_config_matches_shape() {
+async fn concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_config() {
+    use ring::digest;
+
     let mock = MockTransport::with_replies(&[r#"{"ticket":"ticket","expires_in":7200}"#]);
     let work = fixed_app(mock.clone());
     let (a, b) = tokio::join!(work.corp_ticket(), work.corp_ticket());
@@ -622,13 +624,32 @@ async fn concurrently_requested_tickets_share_fetches_and_generated_config_match
         )
         .await
         .unwrap();
-    let json = serde_json::to_value(config).unwrap();
-    assert_eq!(json["appId"], "corp-id");
-    assert_eq!(json["url"], "https://example.org/path?q=1");
-    assert_eq!(json["jsApiList"][0], "scanQRCode");
-    assert_eq!(json["openTagList"][0], "tag");
-    assert_eq!(json["beta"], true);
-    assert_eq!(json["nonceStr"].as_str().unwrap().len(), 32);
+    let wire = serde_json::to_value(config).unwrap();
+    let nonce = wire["nonceStr"].as_str().unwrap();
+    let timestamp = wire["timestamp"].as_u64().unwrap();
+    let url = wire["url"].as_str().unwrap();
+    assert_eq!(nonce.len(), 32);
+    assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert!(timestamp > 0);
+    let canonical = format!("jsapi_ticket=ticket&noncestr={nonce}&timestamp={timestamp}&url={url}");
+    let signature = hex::encode(digest::digest(
+        &digest::SHA1_FOR_LEGACY_USE_ONLY,
+        canonical.as_bytes(),
+    ));
+    assert_eq!(
+        wire,
+        serde_json::json!({
+            "appId": "corp-id",
+            "nonceStr": nonce,
+            "timestamp": timestamp,
+            "url": "https://example.org/path?q=1",
+            "signature": signature,
+            "jsApiList": ["scanQRCode"],
+            "openTagList": ["tag"],
+            "debug": false,
+            "beta": true,
+        })
+    );
     assert_eq!(mock.requests.lock().unwrap().len(), 1);
 }
 
