@@ -972,17 +972,6 @@ fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
         .as_bytes(),
         app["sign"].as_str().unwrap(),
     );
-    let sdk: V2Fields =
-        serde_json::from_value(m.sdk_config("p", "wxid", PaySignType::HmacSha256).unwrap())
-            .unwrap();
-    let mut signed = sdk.clone();
-    let signature = signed.remove("paySign").unwrap();
-    let time = signed.remove("timestamp").unwrap();
-    signed.insert("timeStamp".into(), time);
-    assert_eq!(
-        m.v2_signature(&signed, V2Algorithm::HmacSha256).unwrap(),
-        signature
-    );
     let url = m.native_product_url("产品 & 42", "wxid").unwrap();
     assert_eq!(url.scheme(), "weixin");
     let params = url.query_pairs().into_owned().collect();
@@ -998,7 +987,7 @@ fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
 }
 
 #[test]
-fn mini_app_v2_config_returns_exact_fields_and_valid_signatures() {
+fn v2_invocation_configs_sign_time_stamp_and_emit_distinct_fields() {
     use md5::{Digest, Md5};
     use ring::hmac;
 
@@ -1007,38 +996,44 @@ fn mini_app_v2_config_returns_exact_fields_and_valid_signatures() {
         (PaySignType::Md5, "MD5"),
         (PaySignType::HmacSha256, "HMAC-SHA256"),
     ] {
-        let config = merchant
+        let mini_app = merchant
             .mini_app_config("wx-prepay-fixture", "wx-test-app", algorithm)
             .unwrap();
-        let timestamp = config["timeStamp"].as_str().unwrap();
-        assert!(timestamp.parse::<u64>().unwrap() > 0);
-        let nonce = config["nonceStr"].as_str().unwrap();
-        assert_eq!(nonce.len(), 32);
-        assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        let sdk = merchant
+            .sdk_config("wx-prepay-fixture", "wx-test-app", algorithm)
+            .unwrap();
+        for (config, timestamp_field) in [(mini_app, "timeStamp"), (sdk, "timestamp")] {
+            let timestamp = config[timestamp_field].as_str().unwrap();
+            assert!(timestamp.parse::<u64>().unwrap() > 0);
+            let nonce = config["nonceStr"].as_str().unwrap();
+            assert_eq!(nonce.len(), 32);
+            assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
 
-        let message = format!(
-            "appId=wx-test-app&nonceStr={nonce}&package=prepay_id=wx-prepay-fixture\
-             &signType={sign_type}&timeStamp={timestamp}&key={V2_KEY}"
-        );
-        let signature = match algorithm {
-            PaySignType::Md5 => hex::encode_upper(Md5::digest(message.as_bytes())),
-            PaySignType::HmacSha256 => {
-                let key = hmac::Key::new(hmac::HMAC_SHA256, V2_KEY.as_bytes());
-                hex::encode_upper(hmac::sign(&key, message.as_bytes()).as_ref())
-            }
-            PaySignType::Rsa => unreachable!("only v2 algorithms are tested here"),
-        };
-        assert_eq!(
-            config,
-            json!({
-                "appId": "wx-test-app",
-                "timeStamp": timestamp,
-                "nonceStr": nonce,
-                "package": "prepay_id=wx-prepay-fixture",
-                "signType": sign_type,
-                "paySign": signature,
-            })
-        );
+            // Both APIs sign timeStamp, even when the JS-SDK returns timestamp.
+            let message = format!(
+                "appId=wx-test-app&nonceStr={nonce}&package=prepay_id=wx-prepay-fixture\
+                 &signType={sign_type}&timeStamp={timestamp}&key={V2_KEY}"
+            );
+            let signature = match algorithm {
+                PaySignType::Md5 => hex::encode_upper(Md5::digest(message.as_bytes())),
+                PaySignType::HmacSha256 => {
+                    let key = hmac::Key::new(hmac::HMAC_SHA256, V2_KEY.as_bytes());
+                    hex::encode_upper(hmac::sign(&key, message.as_bytes()).as_ref())
+                }
+                PaySignType::Rsa => unreachable!("only v2 algorithms are tested here"),
+            };
+            assert_eq!(
+                config,
+                json!({
+                    "appId": "wx-test-app",
+                    (timestamp_field): timestamp,
+                    "nonceStr": nonce,
+                    "package": "prepay_id=wx-prepay-fixture",
+                    "signType": sign_type,
+                    "paySign": signature,
+                })
+            );
+        }
     }
 }
 

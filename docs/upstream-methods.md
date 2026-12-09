@@ -337,7 +337,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 - **P2:** `v3_signs_the_exact_transport_target_and_body_then_checks_the_response`, `explicit_serial_header_sends_the_trusted_serial_and_rejects_unknown_keys`, `pre_signed_v3_requests_keep_their_authorization_and_verify_the_response`, `raw_v3_errors_are_available_only_after_signature_verification`, `refuses_wrong_origin_protocol_and_missing_trust_before_transport`
 - **P3:** `v2_matches_upstream_bridge_vectors_and_preserves_nonempty_values_exactly`, `v2_request_response_algorithms_and_explicit_unsigned_endpoints`, `v2_presigned_xml_is_preserved_and_special_gets_use_signed_query`, `v2_get_and_bill_preserve_the_endpoint_response_format`
 - **P4:** `verifies_webhook_before_exposing_decrypted_event`, `dispatches_signed_refund_notifications_for_all_upstream_event_types`, `pay_http_adapter_only_acknowledges_verified_and_processed_events`, `verifies_v2_notifications_and_distinguishes_legacy_encryption_formats`, `xml_gcm_http_adapter_dispatches_only_authenticated_fields_and_never_falls_back`
-- **P5:** `sensitive_fields_use_oaep_sha1_with_random_padding`, `invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields`, `mini_app_v2_config_returns_exact_fields_and_valid_signatures`
+- **P5:** `sensitive_fields_use_oaep_sha1_with_random_padding`, `invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields`, `v2_invocation_configs_sign_time_stamp_and_emit_distinct_fields`
 - **P6:** `multipart_signs_only_meta_and_sends_binary_file_unmodified`, `file_upload_signs_the_exact_metadata_in_the_streamed_multipart`
 - **P7:** `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest`, `platform_certificate_download_authenticates_response_and_matches_serial`, `unwraps_an_independent_oaep_bill_key_with_both_merchant_pem_formats`, `encrypted_ecommerce_bill_downloads_in_parallel_and_merges_verified_parts_in_order`, `encrypted_sub_merchant_bill_checks_sm4_tag_and_gzip_plaintext_digest`, `complaint_image_preserves_encoded_path_and_requires_valid_signatures_if_present`
 
@@ -385,7 +385,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `ResponseValidator::validate` | `Pay::request_v3_verified` verifies ordinary responses including 204 and signed non-2xx. Unsigned errors return status only. | P2 |
 | `Utils::__construct` | Utility methods belong to `Merchant`. | P3, P5 |
 | `Utils::buildBridgeConfig` | `Merchant::bridge_config` with an explicit algorithm. | P3, P5 |
-| `Utils::buildSdkConfig` | `Merchant::sdk_config`; emits `timestamp`, and v2 signs `timeStamp`. | P5 |
+| `Utils::buildSdkConfig` | `Merchant::sdk_config`; emits `timestamp`, and v2 signs `timeStamp`. | P5 (exact v2 fields and independent MD5 and HMAC-SHA256 recomputation using the returned `timestamp` and `nonceStr`) |
 | `Utils::buildMiniAppConfig` | `Merchant::mini_app_config`. | P5 (direct RSA and v2 calls; exact v2 fields and independently recomputed MD5 and HMAC-SHA256 signatures) |
 | `Utils::buildAppConfig` | `Merchant::app_config`; `partnerid` preserves the merchant ID as a string. | P5 |
 | `Utils::encryptWithRsaPublicKey` | `Merchant::encrypt_sensitive` uses RSA-OAEP with SHA-1 and a trusted key. | P5 |
