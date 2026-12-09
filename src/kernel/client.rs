@@ -1738,10 +1738,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn injected_transport_exposes_request_method_and_response_status() {
+    async fn injected_transport_exposes_metadata_and_writes_caller_logs() {
         struct RecordingTransport {
             inner: Arc<MockTransport>,
             exchanges: Mutex<Vec<(Method, StatusCode)>>,
+            log: Arc<Mutex<Vec<String>>>,
         }
 
         #[async_trait]
@@ -1749,6 +1750,10 @@ mod tests {
             async fn send(&self, request: HttpRequest) -> Result<HttpResponse, ApiError> {
                 let method = request.method.clone();
                 let response = self.inner.send(request).await?;
+                self.log
+                    .lock()
+                    .unwrap()
+                    .push(format!("{method} {}", response.status.as_u16()));
                 self.exchanges
                     .lock()
                     .unwrap()
@@ -1757,12 +1762,14 @@ mod tests {
             }
         }
 
+        let caller_log = Arc::new(Mutex::new(Vec::new()));
         let transport = Arc::new(RecordingTransport {
             inner: mock_with([
                 Ok(HttpResponse::new(StatusCode::ACCEPTED, b"")),
                 Ok(HttpResponse::new(StatusCode::NOT_FOUND, b"")),
             ]),
             exchanges: Mutex::new(Vec::new()),
+            log: caller_log.clone(),
         });
         let client = ApiClient::new("https://api.weixin.qq.com")
             .unwrap()
@@ -1774,12 +1781,20 @@ mod tests {
         ];
         for (method, status) in &exchanges {
             let response = client
-                .execute_unchecked(method.clone(), "/example", RequestOptions::default())
+                .execute_unchecked(
+                    method.clone(),
+                    "/example",
+                    RequestOptions::default().query("access_token", "fixture-secret"),
+                )
                 .await
                 .unwrap();
             assert_eq!(response.status(), *status);
         }
         assert_eq!(transport.exchanges.lock().unwrap().as_slice(), &exchanges);
+        assert_eq!(
+            caller_log.lock().unwrap().as_slice(),
+            ["POST 202", "GET 404"]
+        );
     }
 
     #[tokio::test]

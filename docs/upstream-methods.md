@@ -449,7 +449,7 @@ in the product tables. PHP aliases are listed together with their target.
 | `MockableHttpClient::createMockClient`, `mock` | Inject a fixture `Transport` through `with_transport`. | `MockTransport` in [client tests](../src/kernel/client.rs) |
 | `MockableHttpClient` anonymous wrapper `__construct`, `__call` | Test transport owns recorded requests; call the real typed client. | Same mock transport |
 | Mock wrapper `getRequestMethod`, `getRequestUrl`, `getRequestOptions` | Inspect sent `HttpRequest::{method,url,headers,body}` on the fixture. | [Client tests](../src/kernel/client.rs) `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token` |
-| PSR `LoggerAwareTrait::setLogger` | Framework logging or an injected `Transport`; typed errors and SDK Debug omit credentials. | O1 (redaction) |
+| PSR `LoggerAwareTrait::setLogger` | Framework logging or an injected `Transport`; typed errors and SDK Debug omit credentials. | H6 (writes method and status to the caller's log), O1 (redaction) |
 
 ## Kernel HTTP and request/response conversion
 
@@ -461,7 +461,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
 - **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `writes_streamed_download_to_file_without_changing_bytes`, `dropping_response_releases_the_unread_body`.
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
-- **H6:** `generic_requests_send_the_selected_method_and_body_encoding`, `injected_transport_exposes_request_method_and_response_status`
+- **H6:** `generic_requests_send_the_selected_method_and_body_encoding`, `injected_transport_exposes_metadata_and_writes_caller_logs`
 
 | PHP method | Rust entry or difference | Evidence |
 | --- | --- | --- |
@@ -500,7 +500,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `ScopingHttpClient::request` | `ApiClient::execute` or `Transport::send`; no redirect following by the default transport. | H1, H2 |
 | `ScopingHttpClient::stream` | `ApiClient::execute_stream`; use Rust futures for multiple requests. | H4 |
 | `ScopingHttpClient::reset` | Recreate `ApiClient` to reset client configuration and inject a new `Transport` to replace transport state. `ApiClient::new` alone reuses the default transport. Upstream delegates reset to its inner transport and retains the wrapper's defaults. | H1 ([`rebuilding_client_uses_new_transport_without_inheriting_presets`](../src/kernel/client.rs): after rebuilding, only the new transport receives the request, with its explicit query and no old preset) |
-| `ScopingHttpClient::setLogger` | Framework logging or a transport wrapper. | — |
+| `ScopingHttpClient::setLogger` | Wrap the transport, give the wrapper a caller-owned log sink, and inject it with `ApiClient::with_transport`. | H6 ([`injected_transport_exposes_metadata_and_writes_caller_logs`](../src/kernel/client.rs): the sink receives exactly `POST 202` and `GET 404` without the credential-bearing query) |
 | `Response::__construct` | Custom transports construct `HttpResponse` / `StreamingResponse`; the client produces checked or unchecked `ApiResponse`. | H2, H4 |
 | `Response::throw`, `throwOnFailure` | `ApiClient::execute` / `ApiResponse::ensure_success`, returning `Result`. | H2, M5 |
 | `Response::quietly` | `ApiClient::execute_unchecked` / `execute_stream_unchecked`. | H2, M5 |
@@ -519,7 +519,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::getHeaders` | `ApiResponse::headers` / `StreamingResponse::headers`. | H2, H4 |
 | `Response::getContent` | `ApiResponse::bytes`, `into_bytes` or `text`. | H2 |
 | `Response::cancel` | Drop the pending future or streaming response. Buffered results have already been read. | H4 (dropping the streaming response releases its unread body after the first chunk) |
-| `Response::getInfo` | Retain the injected `Transport` to read its recorded metadata. `ApiResponse::status` exposes the HTTP status; there is no generic transport metrics getter. | H6 ([`injected_transport_exposes_request_method_and_response_status`](../src/kernel/client.rs): the caller reads the recorded POST/202 and GET/404 pairs and checks the same statuses on the returned responses) |
+| `Response::getInfo` | Retain the injected `Transport` to read its recorded metadata. `ApiResponse::status` exposes the HTTP status; there is no generic transport metrics getter. | H6 ([`injected_transport_exposes_metadata_and_writes_caller_logs`](../src/kernel/client.rs): the caller reads the recorded POST/202 and GET/404 pairs and checks the same statuses on the returned responses) |
 | `Response::hasHeader`, `getHeader` | `HeaderMap::contains_key` / `get_all`. | H2 |
 | `Response::getHeaderLine` | Read header values and combine only when that header allows combination. No implicit comma joining. | H2 (separate values retained) |
 | `Response::is` | Match the `Content-Type` header in application code; use explicit `json`/`xml` decoding. | H2 (parse parameterized JSON and XML media types from the response headers) |
