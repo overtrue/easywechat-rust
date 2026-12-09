@@ -606,10 +606,19 @@ async fn overrides_do_not_replace_direct_credentials() {
     );
 }
 
-#[tokio::test]
-async fn concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_config() {
+fn expected_js_sdk_signature(ticket: &str, nonce: &str, timestamp: u64, url: &str) -> String {
     use ring::digest;
 
+    let canonical =
+        format!("jsapi_ticket={ticket}&noncestr={nonce}&timestamp={timestamp}&url={url}");
+    hex::encode(digest::digest(
+        &digest::SHA1_FOR_LEGACY_USE_ONLY,
+        canonical.as_bytes(),
+    ))
+}
+
+#[tokio::test]
+async fn concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_config() {
     let mock = MockTransport::with_replies(&[r#"{"ticket":"ticket","expires_in":7200}"#]);
     let work = fixed_app(mock.clone());
     let (a, b) = tokio::join!(work.corp_ticket(), work.corp_ticket());
@@ -631,11 +640,7 @@ async fn concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_conf
     assert_eq!(nonce.len(), 32);
     assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert!(timestamp > 0);
-    let canonical = format!("jsapi_ticket=ticket&noncestr={nonce}&timestamp={timestamp}&url={url}");
-    let signature = hex::encode(digest::digest(
-        &digest::SHA1_FOR_LEGACY_USE_ONLY,
-        canonical.as_bytes(),
-    ));
+    let signature = expected_js_sdk_signature("ticket", nonce, timestamp, url);
     assert_eq!(
         wire,
         serde_json::json!({
@@ -651,6 +656,52 @@ async fn concurrently_requested_tickets_are_reused_to_sign_generated_js_sdk_conf
         })
     );
     assert_eq!(mock.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn generated_agent_js_sdk_config_matches_independent_signature_and_wire_fields() {
+    const AGENT_ID: u64 = 100001;
+    const TICKET: &str = "fixed-agent-ticket";
+    const URL: &str = "https://EXAMPLE.org:443/a%2fb?b=2&a=%20";
+
+    let mock = MockTransport::with_replies(&[]);
+    let work = fixed_app(mock.clone())
+        .with_agent_ticket_provider(AGENT_ID, Arc::new(FixedToken::new(TICKET).unwrap()))
+        .unwrap();
+    let config = work
+        .build_js_sdk_agent_config(
+            AGENT_ID,
+            &format!("{URL}#fragment"),
+            vec!["getContext".into()],
+            vec!["wx-open-launch-weapp".into()],
+            true,
+        )
+        .await
+        .unwrap();
+
+    let wire = serde_json::to_value(config).unwrap();
+    let nonce = wire["nonceStr"].as_str().unwrap();
+    let timestamp = wire["timestamp"].as_u64().unwrap();
+    let url = wire["url"].as_str().unwrap();
+    assert_eq!(nonce.len(), 32);
+    assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert!(timestamp > 0);
+    let signature = expected_js_sdk_signature(TICKET, nonce, timestamp, url);
+    assert_eq!(
+        wire,
+        serde_json::json!({
+            "corpid": "corp-id",
+            "agentid": AGENT_ID,
+            "nonceStr": nonce,
+            "timestamp": timestamp,
+            "url": URL,
+            "signature": signature,
+            "jsApiList": ["getContext"],
+            "openTagList": ["wx-open-launch-weapp"],
+            "debug": true,
+        })
+    );
+    assert!(mock.requests.lock().unwrap().is_empty());
 }
 
 fn callback_query(sig: &str, echo: Option<&str>) -> CallbackQuery {
