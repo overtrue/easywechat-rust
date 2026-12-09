@@ -1,0 +1,1 @@
+<xml><return_code><![CDATA[SUCCESS]]></return_code><result_code>SUCCESS</result_code><transaction_id>order1</transaction_id><nonce_str>abc</nonce_str><sign>716B24A6299767BFBF3B4C77F02914BBEE75347800CF78C01E77646ABF1E618D</sign></xml>

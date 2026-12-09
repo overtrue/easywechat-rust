@@ -1,0 +1,25 @@
+{
+  "provider": {"provider_access_token":"provider-token-fixture","expires_in":7200},
+  "suite": {"suite_access_token":"suite-token-fixture","expires_in":7200},
+  "corp": {"access_token":"corp-token-fixture","expires_in":7200},
+  "pre_auth": {"errcode":0,"errmsg":"ok","pre_auth_code":"pre-auth-fixture","expires_in":1200},
+  "permanent": {
+    "permanent_code":"permanent-code-fixture",
+    "access_token":"initial-corp-token-fixture",
+    "expires_in":7200,
+    "auth_corp_info":{"corpid":"authorized-corp","corp_name":"Fixture Corp","corp_type":"verified"},
+    "auth_info":{"agent":[{"agentid":1000001,"name":"Fixture Agent","privilege":{"allow_party":[1],"allow_user":["fixture-member"]}}]},
+    "auth_user_info":{"userid":"fixture-admin"}
+  },
+  "authorization": {
+    "errcode":0,"errmsg":"ok",
+    "auth_corp_info":{"corpid":"authorized-corp","corp_name":"Fixture Corp"},
+    "auth_info":{"agent":[{"agentid":1000001,"privilege":{"allow_tag":[2]},"shared_from":{"corpid":"shared-corp"}}]}
+  },
+  "oauth_member": {"errcode":0,"CorpId":"authorized-corp","UserId":"fixture-member","DeviceId":"device-fixture","user_ticket":"user-ticket-fixture","expires_in":1800,"open_userid":"open-member-fixture"},
+  "oauth_details": {"errcode":0,"corpid":"authorized-corp","userid":"fixture-member","name":"Fixture Member","avatar":"https://example.invalid/avatar","gender":"1","qr_code":"fixture-qr","open_userid":"open-member-fixture"},
+  "oauth_external": {"errcode":0,"openid":"external-openid-fixture"},
+  "corp_ticket": {"errcode":0,"errmsg":"ok","ticket":"mock-ticket","expires_in":7200},
+  "agent_ticket": {"errcode":0,"errmsg":"ok","ticket":"agent-ticket-fixture","expires_in":7200},
+  "error": {"errcode":40013,"errmsg":"SECRET upstream payload must never appear in an error"}
+}

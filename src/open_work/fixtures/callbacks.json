@@ -1,0 +1,139 @@
+{
+  "timestamp": "1409659589",
+  "nonce": "263014780",
+  "vectors": [
+    {
+      "name": "suite_ticket",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>suite_ticket</InfoType><TimeStamp>1409659589</TimeStamp><SuiteTicket>pushed-ticket-fixture</SuiteTicket></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMaq65Nq18PeLyFMWWGpf0sGnVryqL3hhiW8IOGfj7re4irBbsoFk4u3/kaJqvdsF/j+uWxXl3p3Dwu6OfKpLNCC9GhSMinPggkk171GcrTfsd+G6+88wXdtV9k1pSxaJj0t/eaF8bLCCGO5S5sawtUGR5iiD+P+bm4Y9624hD9nTTyq2VHTa90tokgxsb/lkLi32Om43JVCiz8Fe8LLh/+6bOTQuQxMPvJjVXlIYuBmV",
+      "msg_signature": "182dd0103147002fd825db52d43eda143943f36c"
+    },
+    {
+      "name": "create_auth",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>create_auth</InfoType><TimeStamp>1409659589</TimeStamp><AuthCode>auth-code-fixture</AuthCode></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMXRnqWBrX7l/mX1Z9cikxCmPE27og253FSuvkunrT4nQUxZuB1MX4+t0kS45BwhzR1ZIyUZ4zRkGWnanDi3ai+SMMe2RR7FYhC1mTEJLo6GILiqtiRmZqyi+Lxwuzia8MbSl5AJ1cxFBEM2l5Mfad/MWsq1XLb7j2TSxF9cbpGCdU/DlyJXLfbsqqHZioC73z02Jl81vzCKIC9rsZfcYMzVRBugNVs46LjwFvvS2TAzD",
+      "msg_signature": "5ddd618b594e5fa5cddbf40e7d46b0581d529fdd"
+    },
+    {
+      "name": "wrong_receiver",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>suite_ticket</InfoType><TimeStamp>1409659589</TimeStamp><SuiteTicket>pushed-ticket-fixture</SuiteTicket></xml>",
+      "receiver": "wx5823bf96d3bd56c7",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMaq65Nq18PeLyFMWWGpf0sGnVryqL3hhiW8IOGfj7re4irBbsoFk4u3/kaJqvdsF/j+uWxXl3p3Dwu6OfKpLNCC9GhSMinPggkk171GcrTfsd+G6+88wXdtV9k1pSxaJj0t/eaF8bLCCGO5S5sawtUGR5iiD+P+bm4Y9624hD9nTTyq2VHTa90tokgxsb/lkLi32Om43JVCiz8Fe8LLh/+4Oqa5FESjgasE/hTDDFAaWPuTOZ968xu/i9MEiwWq20VrRfZrgs4IRty8vqr55Jbo=",
+      "msg_signature": "f70b07de01ac55c90eaa08f2761db6a9ab2d78a1"
+    },
+    {
+      "name": "wrong_suite_field",
+      "plaintext": "<xml><SuiteId>other-suite</SuiteId><InfoType>suite_ticket</InfoType><TimeStamp>1409659589</TimeStamp><SuiteTicket>pushed-ticket-fixture</SuiteTicket></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMfjtrpyL+wk/N27oqi1jEHjJ3EM0IaXEM1fJUfMcb0B1kS/0zHEJVXIXOcVdlGEop4buD188kS8nLPNXLWO5+ZBeGTCU/ibOieiCTC1EbVlq72j3ZzJ+1FCDBhURBGA7t0oBPpPzDs9nj7Gh7lzgxddD7LjjXvpFLfBti7ZfzLym0hrn6a8DbbGB9JTvVFXLlRvOJ2A4IgOKMlvgl5Q6iADx+2pBRwGLU0Espt3tyCng",
+      "msg_signature": "53397e1578f56279694e591b8bde7175d66b8619"
+    },
+    {
+      "name": "missing_suite_field",
+      "plaintext": "<xml><InfoType>suite_ticket</InfoType><TimeStamp>1409659589</TimeStamp><SuiteTicket>pushed-ticket-fixture</SuiteTicket></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMeOQCijI243pWjXYOYk3UbVnAh6YGQPaQOqhSuVdoPW0SD2MicEI/SGGRFKhChzTsT9u0OexH+t9MdoJW803+SfQFAA47PDSOncktoKqA5pL/GXAnHTSLgi9VovNNk8rCRjNGRue0fABNgIEZ58hIat/99bNBrHhmupA78IouRMgU5Nowyrg0PTeiOE6MDul3Q==",
+      "msg_signature": "9d6c07a75de45dc285bc4f82c351a1ac69cfa232"
+    },
+    {
+      "name": "empty_ticket",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>suite_ticket</InfoType><TimeStamp>1409659589</TimeStamp><SuiteTicket></SuiteTicket></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMWKov8ucuvmtQ78Stqzq3V7VkpE/pZUDXYtJiwtTs/1s5OBUfnWZwFQvA7/qx9B4C3VKgKB/vcfCwtyf8wKj00FcENBfKjTq7sPvHtfon2O82O1+1ZExioq823TXHzw66Mx9cUzFtdQGCOch/JHi6d0D0vf4rEsJsfuDHJzQSuNI+NoJvUSTecalybt+kr4kzEpw85RCqz+yoxWONNnxe1hd/E/ag9KM7600XNBRGqRe",
+      "msg_signature": "e16f4571637d59a712df879556700a518f24ea4c"
+    },
+    {
+      "name": "suite_echo",
+      "plaintext": "suite-echo-fixture",
+      "receiver": "suite-fixture",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMXWJEegTW0iJerC2s319EbFB9CDp3KTmCJCkMifTWG+Z4zMf1rfD4SiBClPsmZr3yA==",
+      "msg_signature": "1563086a66135b11c6dc1c1b218052ed93f2649b"
+    },
+    {
+      "name": "corp_message",
+      "plaintext": "<xml><ToUserName>authorized-corp</ToUserName><FromUserName>member</FromUserName><MsgType>text</MsgType><Content>hello</Content></xml>",
+      "receiver": "authorized-corp",
+      "encrypted": "sKqRbbiSUnDhFHOvPjtUMeizMgWk8nYGSuorzXixZh42x84zVAVin37lgYCoySQmFN9B1D1DJLg9ev7/US/H6cTXfegrSVSwnbplc4tz7r/+k93S7FXSpLZvWJtl3drCd1dxIeXlHkTymHAHQM/YxHWuvWPWTqtnE6T382U0TTrhMHtlbC4mqUc39csZ2pD3r8f9QK+5C4LU3TBhIhTOiRjh41woq5ugppwTLX+2J/cSulq17BGWBu83BfI8NVdt",
+      "msg_signature": "297d556d3f6f59ef25d787dcca3d39ad3a50c182"
+    },
+    {
+      "name": "change_auth",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_auth</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "lNDYCzNcl6Nef3loRh3gcE08Qeqmt6shAJH8oVQyoPDqI2+k8rDi/wfE1hREkJO4KGkhcjEVpW6P6mcIqargfmVuEEDqL7reXEI+uWwgcZIRY2iWoU4d+Mc1PeLOcDpE1l7j/4p3Eu2j27aeHZ83sfWndoF4GdSQKm5q3xp3I9hfGXSemKKUyh8YzRzP/6DhZd7D7jQIF+P70yuqlrUBBK8CkA50qaNRYi7cwTX59R4oKzSOHuV9ZgSLwURpL8Yx",
+      "msg_signature": "3fa6c7404c9d26792cf99b50674f5d731bf1d46e"
+    },
+    {
+      "name": "cancel_auth",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>cancel_auth</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "0IQcwFhbO0EURYN7GyTmGPgUDjhTPBnZmIMHBR/Beg8e8n9tD+V5xfpXxs3ibkPd0lbC9rqdUioacyjHvdMXdlDLO0ebETknjdI4azAxECbTXWyiNNj7nFlrWJScu3TlxSOuydSw+qzSnzQeNT0ioldZcuLnv7THX9tJj4VzEtTOaVf1zCCLLqxHAHJCr/LV4Xj/1b3dcORJCj4G6xlT622ISMYAebSmiTBE4I+6wZkQJgOHlz0q6aaM8SV4WRux",
+      "msg_signature": "ef812488ec3d825824f2b317f9a12560903ad067"
+    },
+    {
+      "name": "create_user",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>create_user</ChangeType><UserID>new-member</UserID></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "RJ0zaUQ5wCydQyU2NyOghgnp6ywHeZcCXsMFmHM2DjBy86LRuUtH/wnUXoDbeoh5wVmEVXdWukcg5liYwrhN/QqCWdmjrRWYj5OYYTAj/e6FD3g8VYhBArKkqv9id2Kmb4ZrEfwyatz0e0SIGSLFvoZJ3qKbfudK4Is39z1h1eOj3fsPO1hGMrtmLS2yv5iA/leKwO59flvGgdx2A+ZXY+GhwBvoiOd5d8NJ3Y0a3keNKqexGiPwS/h6qf6MDQsDhUfP3cQUGUgsvlK1v5kddQyjLt07ww386AsCzGSrpEP3YXmjFZv/iGlRidQ6axHIB4O6LYEfjm7O69S/7lL3VQ==",
+      "msg_signature": "d9850ba6f3e287c9dc5c2b6dd6955c6c6d55c35c"
+    },
+    {
+      "name": "update_user",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>update_user</ChangeType><UserID>updated-member</UserID></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "0z2zQr65N38N/ZU/x99oyXOJX+zeBNvPNITjFPvr3Xfn3M3iyrGPY4+j95DGFc5NlTJ4udVakDUKyOWMypi5v8W3ahAq8noZujlKarKYKeeJ85vTVy0O8KUjVEV0mqGI58O0/m10xS/+GygmSACPsi6Nk81/mKJ/snPAYVG1rzSazCxF+j1DTHfm2jE1YDadINP0ymXYFQBR6Keauj6amdR9v1yWIHcJtUB9+e/U+FtbgmTQd4p90XgbKvF5s1zZJ/u2+cXOvtv60Fp7HCFcQ1WvCWloLW2ITu8XJOaBYbLqf6INNEn0BSx0nguHn88h8Nxl1PiMqa61lPfe+z/4YQ==",
+      "msg_signature": "c381638788e611652eeefe6ad83731baa73e6270"
+    },
+    {
+      "name": "delete_user",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>delete_user</ChangeType><UserID>deleted-member</UserID></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "J93scqTLMtq+V5W6X8lEyNky28FXIKSA+W45K6+hICgn+iwdbkqNy1ST23r05zemTufGG1BbbVWKqkHXdOe2hIRnt4DCvBVy8SK7ko04Ch3d+diYBLKg+e9ABv38DILNf4nJbZkmslKQ1Dlp0TKY5uabWoG0Vu8EEGI1NuvisAglIoBs+B5JtIVT3s94qPHDy2BIXiAehdProoX/pCxO4MFZMJ/iSQsqlZfq0Qwzl+RPesWLbA0cmkcIKPMta8gP89uk4idOKwQzbBwWyhy6XCT/n/Qu6DtTNzaWmHSlyKVMR40XUFixfR76tjKFaKj5iQK8acQXUaP9sRGYqCCngA==",
+      "msg_signature": "1c0a750487c223d7ed880ab600df8185e653fb4c"
+    },
+    {
+      "name": "create_party",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>create_party</ChangeType><Id>101</Id></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "FO9b2NZb+5M0oIRnNPh8wnnK0wmATkhLzfzYOmjgJoPT8Wy6Tw7j7QvpfmL6ImmEca7E5UcC8C7AzaVMgEYxCfM/NWGWQXXfy616SFZDHhg4JTLX9Rz0Tj8n4mWV5d8EJkoGI3C2FdiyuLzrp6ZNxBuEKyFuWrJaKQI6yhxZx+kCrdFintIeg+Nc2n0ql2vYwwwyEAbAQXWWeoXWZF5iji/JGw4rhz2+g97/RhoNXc+wbf/nTt2IxJsAN6r9QVcyj+2AewW1RznfyaN0sl0a0utocuzE6raMy2nVpvE7VoM7UU95ymamLXaqd3gd4JqqfPRvTe3scTRZuCBHRb+jRw==",
+      "msg_signature": "288894e94d863b86b945741fc4fc66c1b517b2a8"
+    },
+    {
+      "name": "update_party",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>update_party</ChangeType><Id>102</Id></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "1YpkAivxhoHPykm4fDEtPr/XFBovrJpim7M6n9dmMokfdthkyGTlio2FaMYTCSy2izpUHrabxC+ZZ6t4qZHnVrOM7jVRQmxoYbfeT4aNmev+4RDphvQRUHIT920YDlfPoJhQEXoBCG4jRfYL/kPKWFXNumDn5UNSH5H525qqRo2bbMc2uWgn5QtwNrthj5QVolwMtcHBlJhVWxgI0teBSHdAOSomnBB93dRwRPQl9TJ/n4Tc0ySsRz9QAlyPJtZmqqv74kA7oJcXf83W9ISdogD0nx7CNQNt5yr2ZUx7Gl0qdqQ21tmwW1IDihiXiMy58GKUkN3xrbtBU1B8N3xSwQ==",
+      "msg_signature": "d194eb3081d53dc6dbb997631ab79d820e840b0e"
+    },
+    {
+      "name": "delete_party",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>delete_party</ChangeType><Id>103</Id></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "buMA6yO2zsUFpL/2bx6MKRrsOBf2ANaPHskqDftKuN9IPpw0/vEv4kwv9P2+axJp4IyQTscxTUHgl/xjkqcQbYLm0E1vmzVI09VbLjZM/wvRB1AF+GcHwritNmAfg3LvQ4KJ4U4SMNVQqnMkVAI/P4ARv7UQIQIj7Run8DZNt/XmgMMnuKY1qSoc6u9O3pHktNtJOpvuuaM62GfC1fZQGbzBZd6o/qFdMjimXMyC6HJ2eDPV5JkbvhY0KwNVqymtrg59ba9LvEY8+rQpSfdRcNgSN9iBhq2IdM3aSs+TiiyshXpQtholgu4M/Wsoa/GSTS/T1QZ2HRYPXgskrldp/g==",
+      "msg_signature": "8a07db360038992754f6004690979ab0b654a25f"
+    },
+    {
+      "name": "update_tag",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>change_contact</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><ChangeType>update_tag</ChangeType><TagId>44</TagId></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "w93qqt5DOgaEiRhcPHhhe1ilfeysPjgU/PgbXiTcabQbtNDrMG8Z3CT1rvIqQKPI2PFV/WXXKU/s7OSCOBIVQzMbQYapbyLCwlHFXTbUy4oubQ78vB8rb3H9+Nw6/p9jDur3qZ6yFLe+NTyCsl3h0OzP50vT43VqelYeDCN9g85YjDSaqBDdHd2I8VpY5Jn/2ZdtoGcjEm0bcLxdkN3+6U/ybpw4lggzlCodbZRoxFz3qoIVcpNhKHWzh0E40u4dsJPChIaDhhINL+XzdsL4mCNHYjA85lFV+GGwBpldM+VhZxKVgVsJ5KfaG0YJlNgSvhc8cC1L4lHRrg02ZUfG0Q==",
+      "msg_signature": "b32ab2e91e58f11f11738a9e7a4833e3592df0bd"
+    },
+    {
+      "name": "share_agent_change",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>share_agent_change</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "RyfHJsdUqJjaov7Lw2YIIRqnpKY/nfdS5NMb7rOokctKTzQkQxrie1y0rEFvRXrwkBwiet1VGcRLwrr1vu5UHg9RdEFR4PCCrAVe5Shsn2+VYy/aZWFsrypqbEZw5+Fd8MtRsGHjYgxIhSiJrmQlHsqCGqg75+CIKwoplKoe/QjBnh+klx9a0vTee92WwZAP8aOR749w5TDejTMQvuuhY5C0bMDwET6f5WNUdSwP9FaY7Q78ksyxrmmO+at/An6f",
+      "msg_signature": "bedc46c56ea2b525bafd8066b8c3195f3d10369b"
+    },
+    {
+      "name": "reset_permanent_code",
+      "plaintext": "<xml><SuiteId>suite-fixture</SuiteId><InfoType>reset_permanent_code</InfoType><TimeStamp>1409659589</TimeStamp><AuthCorpId>authorized-corp</AuthCorpId><PermanentCode>rotated-code-fixture</PermanentCode></xml>",
+      "receiver": "suite-fixture",
+      "encrypted": "whVI0PnZYUrM6Mj6djflulsbyAq43yVIyJfsPRCuut8FXlDFkN78ruq79VUHSDE7uUn9VYRr3dArvh46DMX1VIWmoX68gu9uYJICZ/u38Gb9NEBhf8eIHn1Bdn36eE6V60Qgolzd0deI3IUQQ5Ru5iOJDdvbrNroEVF50Tar7jf9P3j6Q+OJm16vL8uBuH8Znx/sNr/xbbq6Tj7V06b1ErwsASS4YOuvHEI8rQjD2cZnkDxDeurcxVqJDSeG9UAjcGQcRhwnzhk+SEOWw3XoL2qz4BlipXdMKqul2tANQo7dbc5SVYt2yDB0aJcck7p617c8D/lg6OIGJqz3Ru2M+A==",
+      "msg_signature": "d5fd26e0dc115167b3540a96577d6514c9fd14bf"
+    }
+  ]
+}

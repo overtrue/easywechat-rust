@@ -1,0 +1,1 @@
+<xml><event_type>TRANSACTION.SUCCESS</event_type><event_algorithm>AEAD_AES_256_GCM</event_algorithm><event_nonce>000000000002</event_nonce><event_associated_data></event_associated_data><event_ciphertext>gA3rcbTyyHnhQwu0FVfUoRKDLUwihX1mBpjldUX7LenXT8mNxy/X7hxEmNwjeJV/IVSlkqLfj1MZ5LAMf7W8QbuQr7jEJ712rXIgB7oF</event_ciphertext></xml>

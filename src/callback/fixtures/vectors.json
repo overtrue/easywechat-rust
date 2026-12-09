@@ -1,0 +1,56 @@
+{
+  "upstream_encryptor": {
+    "ciphertext": "rTNFcsut4LfGuAFKEUVVpwcaCOTJzOd9twZdIW910jb3k+iicx2uvhttIZ3Qg9Qgty3BEF2xbOrz6boTfb30dMomcgrkTqdFPwnhqbk+kIQ7rZiwny9D7NUrTgA5kpX3KsZvrXzUZyP2x9YOlxbgm572lmxKvM7HAQQhIQ/p6HBmoY30bGXFK0BtIu1pW9TjhOYrLQoU18nWYjWqDA1ynkmOytpv7QRI1P1+0NoxL0q2zO1DgeSvnE8CZGo/o5Ap/WHK5W2RAsinpzN4/LjPnmB6U01I5XCoJoC0GK/yMZycd2Oh8Nq6+wBkC1U85oy0ktOY4nLvsQMLrourmMGdZHuTbqpeJ8Ao/5PRYJ+WBvRUwPfGKBL2+2IKZF49vAJqkcGWSHGE76ZN2erXeuNazf/o9o3lIE3q739o4c8t9QGPe31GT2Go/rOz1BsrASwvauNulCh+++yz+CQzBIuikA==",
+    "signature": "4f3ad57b6989f09f4eb392acce4f9e93942ed890",
+    "timestamp": "1458300676",
+    "nonce": "260774613"
+  },
+  "upstream_work_challenge": {
+    "ciphertext": "P9nAzCzyDtyTWESHep1vC5X9xho/qYX3Zpb4yKa9SKld1DsH3Iyt3tP3zNdtp+4RPcs8TgAE7OaBO+FZXvnaqQ==",
+    "signature": "5c45ff5e21c57e6ad56bac8758b79b1d9ac89fd3",
+    "timestamp": "1409659589",
+    "nonce": "263014780"
+  },
+  "upstream_work_message": {
+    "ciphertext": "RypEvHKD8QQKFhvQ6QleEB4J58tiPdvo+rtK1I9qca6aM/wvqnLSV5zEPeusUiX5L5X/0lWfrf0QADHHhGd3QczcdCUpj911L3vg3W/sYYvuJTs3TUUkSUXxaccAS0qhxchrRYt66wiSpGLYL42aM6A8dTT+6k4aSknmPj48kzJs8qLjvd4Xgpue06DOdnLxAUHzM6+kDZ+HMZfJYuR+LtwGc2hgf5gsijff0ekUNXZiqATP7PF5mZxZ3Izoun1s4zG4LUMnvw2r+KqCKIw+3IQH03v+BCA9nMELNqbSf6tiWSrXJB3LAVGUcallcrw8V2t9EL4EhzJWrQUax5wLVMNS0+rUPA3k22Ncx4XXZS9o0MBH27Bo6BpNelZpS+/uh9KsNlY6bHCmJU9p8g7m3fVKn28H3KDYA5Pl/T8Z1ptDAVe0lXdQ2YoyyH2uyPIGHBZZIs2pDBS8R07+qN+E7Q==",
+    "signature": "477715d11cdb4164915debcba66cb864d751f3e6",
+    "timestamp": "1409659813",
+    "nonce": "1372623149"
+  },
+  "bot": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWG4iceAsueOeQU4BUSbNHVtgIF3JRau2tHJht1GU5Y18yuvEfrRchyW90QajIEJjPKiSHOSvPqfVvRePK+YmxnBbanCW8hNDPjVBZmholDIq",
+    "signature": "60dffc028ea9e8e45dba0ce96a845295f4efd940"
+  },
+  "suite": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWCxNuLyIR/RSAXKLQv4orZ5SfgExustIEQBWr5dGrQewFXVwYC/i5pIOofLQVj4r4G7vnIhIQ+3H2KoW5Zew002YmRPRsr5G6kY7A24YKqRlmtOAqat3DBSlUW1Og2ga+2+6/FYWyXnHn8MZwR0Aufz4kEFxkvl8Wg/M6bgAoXvUkmn0zP1BAS0+mJLQLLpPNA==",
+    "signature": "13677ab44b68beb8ee6ad582bab7784dcb2dfb74"
+  },
+  "provider_challenge": {
+    "ciphertext": "eHH92z/hCMOec+AUSBqhbdJg+lSgAS3krO+Lo7+DcqACFjuJhXqayCVWEqqK+f9QFTaSiKBGKakrAmGMvmP+2g==",
+    "signature": "340c33becfc9ab373ccc658cde719c1aa7d85441"
+  },
+  "full_block_padding": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWAa8eUogZI4UbUv4slv5MhyCwcvzVB6afE2ZdomResUQfThvfcu5gjtYUfpp1M681g==",
+    "signature": "b1503bbc53f7a034f9e9423f5acf42902270a30e"
+  },
+  "corrupt_padding": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWAa8eUogZI4UbUv4slv5MhyCwcvzVB6afE2ZdomResUQiWaDQxGIa6t60zdP3MZ3tA==",
+    "signature": "03a0178d3dcfb1f6f835c74a66ad9cfd919b6b8c"
+  },
+  "no_padding": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWAa8eUogZI4UbUv4slv5Mhw=",
+    "signature": "39bf99de2eb5e42449f1a76c2b331c833ba712f8"
+  },
+  "aes_padding_only": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWAa8eUogZI4UbUv4slv5MhwxKQS9TXcfVrz/n+zGpGtt",
+    "signature": "88d61c5a717dbe3184718cc3629c02b3cab17028"
+  },
+  "corrupt_length": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWFxNIIeBfEppyN2QtkfPd5A8Sume5kCfRostevJ/dolWiy3FJ7hhiZtkPgpDShPhQg==",
+    "signature": "ac244cd28fc108913ce5572f4682fa78bed79b80"
+  },
+  "invalid_utf8": {
+    "ciphertext": "4j/AuRx71kQlxVlzbpsMWBAwkjnIejHieMJPhsClJpg=",
+    "signature": "b17b4c407bb3b0c82d6604f170c294fc1bd31f55"
+  }
+}

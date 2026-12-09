@@ -1,0 +1,11 @@
+{
+  "id": "mock-event-1",
+  "event_type": "TRANSACTION.SUCCESS",
+  "resource_type": "encrypt-resource",
+  "resource": {
+    "algorithm": "AEAD_AES_256_GCM",
+    "associated_data": "transaction",
+    "nonce": "000000000001",
+    "ciphertext": "HeXA/MehTqoOCeet9mLx8vRonDzOq8tEDl0+BiysV4ebtBDLPsfI+RjszA65rlmM/Y5h/9F7aUPTam6waxWNkatzI4Ff7+Iw/6jgyFPtsi4l+FKEJprFvQTc"
+  }
+}

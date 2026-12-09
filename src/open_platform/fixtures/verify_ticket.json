@@ -1,0 +1,8 @@
+{
+  "query": {
+    "msg_signature": "8b19ec703d9a3227bcdb1db829f95c947bdfa174",
+    "timestamp": "1700000000",
+    "nonce": "fixture-nonce"
+  },
+  "body": "<xml><Encrypt><![CDATA[N5RGgO0TEMkeavObOZIA7DhosHky4KG373dtqMewOzi1yZpI0itUtj8uGg6LC6MWbQOL1YfUEUFetihNVB5/MM6zO7cS75jNXXPICLBLeZHTOxm3aZGNkGbiZd5fv0ArDJ6wmGfXUHk6UdTULVe5ow7ZohT/uJQNRXVpPa1KlNik+r4HLdldi444gJuXLF6up2jxhyBOuBJJKoN2ug99UFbJ135SSsE+DAeW+/iL175o4J8H4m9hXiXoTl84C5LV9qDYU0iKmCgWK2c+TLYQnWBGQMv8QbJBMU6dBHXWP9mDY/bgg5fDZt4zs1yuStVCeg9qv3EporqiV+rwnDteUQ==]]></Encrypt></xml>"
+}

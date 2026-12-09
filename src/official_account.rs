@@ -1,17 +1,35 @@
-//! WeChat Official Account stable access tokens.
+//! Official Account application, token providers, OAuth, callbacks and JS-SDK.
+//!
+//! The generic [`OfficialAccount::client`] covers API endpoints without generated
+//! wrappers. Application tokens and OAuth user credentials are kept separate.
 
-use std::{error::Error, fmt, time::Duration};
+mod config;
+pub mod js_sdk;
+pub mod oauth;
+pub(crate) mod token;
 
-use reqwest::{redirect::Policy, Client};
-use serde::{Deserialize, Serialize};
+pub use crate::kernel::Token as AccessToken;
+pub use config::{Config, TokenMode};
+pub use token::AccessTokenProvider;
 
+use crate::{
+    callback::{CallbackConfig, CallbackFormat, CallbackServer},
+    kernel::{ApiClient, ApiError, TokenProvider, Transport},
+};
+use std::{error::Error, fmt, sync::Arc};
+use token::AccountCore;
+
+#[cfg(test)]
 const STABLE_TOKEN_URL: &str = "https://api.weixin.qq.com/cgi-bin/stable_token";
+#[cfg(test)]
+use token::{TokenRequest, TokenResponse};
 
-/// An async Official Account client. Credentials are not included in debug output.
+/// Async Official Account application. Debug output never includes credentials.
 pub struct OfficialAccount {
-    app_id: String,
-    secret: String,
-    http: Client,
+    core: AccountCore,
+    ticket: Arc<dyn TokenProvider>,
+    direct_ticket: Option<Arc<js_sdk::JsApiTicket>>,
+    oauth_component: Option<(String, Arc<dyn TokenProvider>)>,
 }
 
 impl fmt::Debug for OfficialAccount {
@@ -20,31 +38,7 @@ impl fmt::Debug for OfficialAccount {
     }
 }
 
-/// Successful token response. Store the value as a credential and don't log it.
-pub struct AccessToken {
-    value: String,
-    expires_in: Duration,
-}
-
-impl AccessToken {
-    pub fn expose_secret(&self) -> &str {
-        &self.value
-    }
-
-    /// The lifetime reported by WeChat, measured from issuance.
-    pub fn expires_in(&self) -> Duration {
-        self.expires_in
-    }
-}
-
-impl fmt::Debug for AccessToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AccessToken")
-            .field("expires_in", &self.expires_in)
-            .finish_non_exhaustive()
-    }
-}
-
+/// Backwards-compatible error type for the initial stable-token API.
 #[derive(Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TokenError {
@@ -71,112 +65,250 @@ impl fmt::Display for TokenError {
 
 impl Error for TokenError {}
 
-#[derive(Serialize)]
-struct TokenRequest<'a> {
-    grant_type: &'static str,
-    appid: &'a str,
-    secret: &'a str,
-    force_refresh: bool,
-}
-
-#[derive(Deserialize)]
-struct TokenResponse {
-    errcode: Option<i64>,
-    access_token: Option<String>,
-    expires_in: Option<u64>,
-}
-
-impl TokenResponse {
-    fn into_token(self) -> Result<AccessToken, TokenError> {
-        if let Some(code) = self.errcode.filter(|code| *code != 0) {
-            return Err(TokenError::WeChat(code));
-        }
-
-        match (self.access_token, self.expires_in) {
-            (Some(value), Some(seconds)) if !value.trim().is_empty() && seconds > 0 => {
-                Ok(AccessToken {
-                    value,
-                    expires_in: Duration::from_secs(seconds),
-                })
-            }
-            _ => Err(TokenError::InvalidResponse),
+impl From<ApiError> for TokenError {
+    fn from(error: ApiError) -> Self {
+        match error {
+            ApiError::InvalidConfiguration => Self::MissingCredentials,
+            ApiError::ClientInitialization => Self::ClientInitialization,
+            ApiError::Transport => Self::Transport,
+            ApiError::HttpStatus(status) => Self::HttpStatus(status),
+            ApiError::WeChat(code) => Self::WeChat(code),
+            _ => Self::InvalidResponse,
         }
     }
 }
 
 impl OfficialAccount {
+    /// Preserve the bootstrap constructor and stable-token methods.
     pub fn new(app_id: impl Into<String>, secret: impl Into<String>) -> Result<Self, TokenError> {
-        let (app_id, secret) = (app_id.into(), secret.into());
-        if app_id.trim().is_empty() || secret.trim().is_empty() {
-            return Err(TokenError::MissingCredentials);
+        let config = Config::new(app_id, Some(secret.into()))?.with_token_mode(TokenMode::Stable);
+        Self::from_config(config).map_err(Into::into)
+    }
+
+    pub fn from_config(config: Config) -> Result<Self, ApiError> {
+        Ok(Self::from_core(AccountCore::build(config, None, None)?))
+    }
+
+    /// Create an application without inventing or requiring the author's secret.
+    /// Direct-token and direct OAuth exchanges remain unavailable without one.
+    pub fn from_authorizer(
+        app_id: impl Into<String>,
+        provider: Arc<dyn TokenProvider>,
+    ) -> Result<Self, ApiError> {
+        Ok(Self::from_core(AccountCore::build(
+            Config::new(app_id, None)?,
+            Some(provider),
+            None,
+        )?))
+    }
+
+    fn from_core(core: AccountCore) -> Self {
+        let ticket = Arc::new(js_sdk::JsApiTicket::new(core.client.clone()));
+        Self {
+            core,
+            ticket: ticket.clone(),
+            direct_ticket: Some(ticket),
+            oauth_component: None,
         }
+    }
 
-        // Never forward the JSON credentials to a redirect target.
-        let http = Client::builder()
-            .https_only(true)
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(15))
-            .build()
-            .map_err(|_| TokenError::ClientInitialization)?;
+    /// Replace HTTP transport for both API calls and direct credential exchanges.
+    /// Configure before use: this starts fresh direct-token and ticket caches.
+    pub fn with_transport(self, transport: Arc<dyn Transport>) -> Result<Self, ApiError> {
+        let override_ticket = self.direct_ticket.is_none().then_some(self.ticket);
+        let mut app = Self::from_core(self.core.with_transport(transport)?);
+        app.oauth_component = self.oauth_component;
+        if let Some(ticket) = override_ticket {
+            app = app.with_ticket_provider(ticket);
+        }
+        Ok(app)
+    }
 
-        Ok(Self {
-            app_id,
-            secret,
-            http,
-        })
+    /// Replace only the application API token, never the direct/OAuth credentials.
+    #[must_use]
+    pub fn with_token_provider(self, provider: Arc<dyn TokenProvider>) -> Self {
+        let override_ticket = self.direct_ticket.is_none().then_some(self.ticket);
+        let mut app = Self::from_core(self.core.with_provider(provider));
+        app.oauth_component = self.oauth_component;
+        if let Some(ticket) = override_ticket {
+            app = app.with_ticket_provider(ticket);
+        }
+        app
+    }
+
+    #[must_use]
+    pub fn with_ticket_provider(mut self, provider: Arc<dyn TokenProvider>) -> Self {
+        self.ticket = provider;
+        self.direct_ticket = None;
+        self
+    }
+
+    /// Configure delegated web authorization independently of API token overrides.
+    pub fn with_oauth_component(
+        mut self,
+        app_id: impl Into<String>,
+        provider: Arc<dyn TokenProvider>,
+    ) -> Result<Self, ApiError> {
+        let app_id = app_id.into();
+        if app_id.trim().is_empty() {
+            return Err(ApiError::InvalidConfiguration);
+        }
+        self.oauth_component = Some((app_id, provider));
+        Ok(self)
+    }
+
+    /// Set a callback receiver explicitly, including a third-party component ID.
+    #[must_use]
+    pub fn with_callback_config(
+        mut self,
+        config: CallbackConfig,
+        require_encryption: bool,
+    ) -> Self {
+        self.core.config = self
+            .core
+            .config
+            .with_callback_config(config)
+            .require_encryption(require_encryption);
+        self
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.core.config
+    }
+    pub fn app_id(&self) -> &str {
+        self.core.config.app_id()
+    }
+    pub fn client(&self) -> &ApiClient {
+        &self.core.client
+    }
+    pub fn token_provider(&self) -> Arc<dyn TokenProvider> {
+        self.core.provider.clone()
+    }
+    pub async fn access_token(&self) -> Result<AccessToken, ApiError> {
+        self.core.provider.token().await
+    }
+    pub async fn refresh_access_token(&self) -> Result<AccessToken, ApiError> {
+        self.core.refresh().await
+    }
+
+    pub async fn legacy_access_token(&self) -> Result<AccessToken, ApiError> {
+        self.core.direct(TokenMode::Legacy)?.token().await
+    }
+
+    pub async fn refresh_legacy_access_token(&self) -> Result<AccessToken, ApiError> {
+        self.core.direct(TokenMode::Legacy)?.refresh().await
     }
 
     /// Ask WeChat for a stable token without forcing rotation.
-    ///
-    /// The SDK does not cache tokens yet.
+    /// Concurrent requests share the cached token and a single refresh operation.
     pub async fn stable_access_token(&self) -> Result<AccessToken, TokenError> {
-        self.send_token_request(false).await
+        self.core
+            .direct(TokenMode::Stable)?
+            .token()
+            .await
+            .map_err(Into::into)
     }
 
     /// Force WeChat to refresh its stable token. Only call when rotation is intended.
     pub async fn refresh_stable_access_token(&self) -> Result<AccessToken, TokenError> {
-        self.send_token_request(true).await
+        self.core
+            .direct(TokenMode::Stable)?
+            .force_refresh()
+            .await
+            .map_err(Into::into)
     }
 
+    /// Framework-neutral callbacks and replies; call `decode` for closure-free use.
+    pub fn server(&self) -> Result<CallbackServer, ApiError> {
+        self.server_with_format(CallbackFormat::Xml)
+    }
+    pub fn server_with_format(&self, format: CallbackFormat) -> Result<CallbackServer, ApiError> {
+        self.core.config.server(format)
+    }
+
+    pub fn oauth(&self) -> Result<oauth::OAuth, ApiError> {
+        let oauth = oauth::OAuth::from_client(
+            self.app_id().to_owned(),
+            self.core.config.secret.clone(),
+            self.core.raw.clone(),
+        )?;
+        match &self.oauth_component {
+            Some((id, provider)) => oauth.with_component(id.clone(), provider.clone()),
+            None => Ok(oauth),
+        }
+    }
+
+    pub async fn js_api_ticket(&self) -> Result<AccessToken, ApiError> {
+        self.ticket.token().await
+    }
+
+    pub async fn refresh_js_api_ticket(&self) -> Result<AccessToken, ApiError> {
+        if let Some(ticket) = &self.direct_ticket {
+            return ticket.refresh().await;
+        }
+        let ticket = self.ticket.token().await?;
+        self.ticket
+            .refresh_after_rejection(ticket.expose_secret())
+            .await?
+            .ok_or(ApiError::InvalidConfiguration)
+    }
+
+    pub async fn js_sdk_config(
+        &self,
+        url: &str,
+        js_api_list: &[&str],
+        open_tag_list: &[&str],
+        debug: bool,
+    ) -> Result<js_sdk::JsSdkConfig, ApiError> {
+        let nonce = js_sdk::nonce()?;
+        let timestamp = js_sdk::timestamp()?;
+        self.js_sdk_config_with_nonce(url, &nonce, timestamp, js_api_list, open_tag_list, debug)
+            .await
+    }
+
+    /// Deterministic signer for callers supplying their own nonce and clock.
+    pub async fn js_sdk_config_with_nonce(
+        &self,
+        url: &str,
+        nonce: &str,
+        timestamp: u64,
+        js_api_list: &[&str],
+        open_tag_list: &[&str],
+        debug: bool,
+    ) -> Result<js_sdk::JsSdkConfig, ApiError> {
+        let ticket = self.js_api_ticket().await?;
+        js_sdk::JsSdkConfig::sign(
+            self.app_id(),
+            ticket.expose_secret(),
+            url,
+            nonce,
+            timestamp,
+            js_api_list,
+            open_tag_list,
+            debug,
+        )
+    }
+
+    #[cfg(test)]
     fn token_request(&self, force_refresh: bool) -> TokenRequest<'_> {
         TokenRequest {
             grant_type: "client_credential",
-            appid: &self.app_id,
-            secret: &self.secret,
+            appid: self.app_id(),
+            secret: self.core.config.secret.as_deref().unwrap(),
             force_refresh,
         }
     }
 
+    #[cfg(test)]
     fn build_token_request(&self, force_refresh: bool) -> reqwest::RequestBuilder {
-        self.http
+        reqwest::Client::new()
             .post(STABLE_TOKEN_URL)
             .json(&self.token_request(force_refresh))
     }
-
-    async fn send_token_request(&self, force_refresh: bool) -> Result<AccessToken, TokenError> {
-        let response = self
-            .build_token_request(force_refresh)
-            .send()
-            .await
-            .map_err(|_| TokenError::Transport)?;
-
-        if !response.status().is_success() {
-            return Err(TokenError::HttpStatus(response.status().as_u16()));
-        }
-
-        response
-            .json::<TokenResponse>()
-            .await
-            .map_err(|error| {
-                if error.is_decode() {
-                    TokenError::InvalidResponse
-                } else {
-                    TokenError::Transport
-                }
-            })?
-            .into_token()
-    }
 }
+
+#[cfg(test)]
+pub(crate) mod protocol_tests;
 
 #[cfg(test)]
 mod tests {
