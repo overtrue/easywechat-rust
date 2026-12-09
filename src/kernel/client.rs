@@ -1696,6 +1696,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn injected_transport_exposes_request_method_and_response_status() {
+        struct RecordingTransport {
+            inner: Arc<MockTransport>,
+            exchanges: Mutex<Vec<(Method, StatusCode)>>,
+        }
+
+        #[async_trait]
+        impl Transport for RecordingTransport {
+            async fn send(&self, request: HttpRequest) -> Result<HttpResponse, ApiError> {
+                let method = request.method.clone();
+                let response = self.inner.send(request).await?;
+                self.exchanges
+                    .lock()
+                    .unwrap()
+                    .push((method, response.status));
+                Ok(response)
+            }
+        }
+
+        let transport = Arc::new(RecordingTransport {
+            inner: mock_with([
+                Ok(HttpResponse::new(StatusCode::ACCEPTED, b"")),
+                Ok(HttpResponse::new(StatusCode::NOT_FOUND, b"")),
+            ]),
+            exchanges: Mutex::new(Vec::new()),
+        });
+        let client = ApiClient::new("https://api.weixin.qq.com")
+            .unwrap()
+            .with_transport(transport.clone());
+
+        let exchanges = [
+            (Method::POST, StatusCode::ACCEPTED),
+            (Method::GET, StatusCode::NOT_FOUND),
+        ];
+        for (method, status) in &exchanges {
+            let response = client
+                .execute_unchecked(method.clone(), "/example", RequestOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), *status);
+        }
+        assert_eq!(transport.exchanges.lock().unwrap().as_slice(), &exchanges);
+    }
+
+    #[tokio::test]
     async fn buffered_response_can_be_decoded_without_changing_its_wire_text() {
         const JSON: &str = "{\n  \"label\": \"微信\", \"optional\": null\n}\n";
         const XML: &str = "<xml><label>微信 &amp; WeChat</label></xml>";

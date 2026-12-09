@@ -461,7 +461,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
 - **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `writes_streamed_download_to_file_without_changing_bytes`, `dropping_response_releases_the_unread_body`.
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
-- **H6:** `generic_requests_send_the_selected_method_and_body_encoding`
+- **H6:** `generic_requests_send_the_selected_method_and_body_encoding`, `injected_transport_exposes_request_method_and_response_status`
 
 | PHP method | Rust entry or difference | Evidence |
 | --- | --- | --- |
@@ -519,7 +519,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::getHeaders` | `ApiResponse::headers` / `StreamingResponse::headers`. | H2, H4 |
 | `Response::getContent` | `ApiResponse::bytes`, `into_bytes` or `text`. | H2 |
 | `Response::cancel` | Drop the pending future or streaming response. Buffered results have already been read. | H4 (dropping the streaming response releases its unread body after the first chunk) |
-| `Response::getInfo` | Transport-specific metrics are available only from caller-owned transport instrumentation. | — |
+| `Response::getInfo` | Retain the injected `Transport` to read its recorded metadata. `ApiResponse::status` exposes the HTTP status; there is no generic transport metrics getter. | H6 ([`injected_transport_exposes_request_method_and_response_status`](../src/kernel/client.rs): the caller reads the recorded POST/202 and GET/404 pairs and checks the same statuses on the returned responses) |
 | `Response::hasHeader`, `getHeader` | `HeaderMap::contains_key` / `get_all`. | H2 |
 | `Response::getHeaderLine` | Read header values and combine only when that header allows combination. No implicit comma joining. | H2 (separate values retained) |
 | `Response::is` | Match the `Content-Type` header in application code; use explicit `json`/`xml` decoding. | H2 (parse parameterized JSON and XML media types from the response headers) |
