@@ -505,6 +505,9 @@ fn rebuilding_callback_chain_omits_the_selected_handler() {
             .iter()
             .filter(|(name, _)| Some(*name) != omitted)
             .collect();
+        let has_optional = registry.iter().any(|(name, _)| *name == "optional");
+        assert_eq!(has_optional, omitted.is_none());
+
         let mut server = CallbackServer::new(config.clone(), CallbackFormat::Xml).encrypted_only();
         for (_, handler) in &registry {
             server.on(handler.clone());
@@ -516,6 +519,7 @@ fn rebuilding_callback_chain_omits_the_selected_handler() {
         let registered_order: Vec<_> = registry.iter().map(|(name, _)| *name).collect();
         let dispatched_order = std::mem::take(&mut *calls.lock().unwrap());
         assert_eq!(registered_order, expected);
+        assert_eq!(dispatched_order.contains(&"optional"), has_optional);
         assert_eq!(dispatched_order, registered_order);
     }
 }
