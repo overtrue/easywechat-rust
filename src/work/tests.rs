@@ -756,8 +756,14 @@ async fn work_callback_verifies_upstream_url_fixture() {
     assert!(server.verify_url(&bad).is_err());
 }
 
-#[test]
-fn upstream_encrypted_xml_message_and_strict_signature() {
+#[tokio::test]
+async fn upstream_encrypted_xml_request_preserves_bytes_and_verifies_signature() {
+    use std::convert::Infallible;
+
+    use bytes::Bytes;
+    use http_body::Frame;
+    use http_body_util::StreamBody;
+
     let work = Work::from_token(
         "wx5823bf96d3bd56c7",
         Arc::new(FixedToken::new("token").unwrap()),
@@ -771,12 +777,30 @@ fn upstream_encrypted_xml_message_and_strict_signature() {
         )
         .unwrap();
     let body = br#"<xml><ToUserName><![CDATA[wx5823bf96d3bd56c7]]></ToUserName><Encrypt><![CDATA[RypEvHKD8QQKFhvQ6QleEB4J58tiPdvo+rtK1I9qca6aM/wvqnLSV5zEPeusUiX5L5X/0lWfrf0QADHHhGd3QczcdCUpj911L3vg3W/sYYvuJTs3TUUkSUXxaccAS0qhxchrRYt66wiSpGLYL42aM6A8dTT+6k4aSknmPj48kzJs8qLjvd4Xgpue06DOdnLxAUHzM6+kDZ+HMZfJYuR+LtwGc2hgf5gsijff0ekUNXZiqATP7PF5mZxZ3Izoun1s4zG4LUMnvw2r+KqCKIw+3IQH03v+BCA9nMELNqbSf6tiWSrXJB3LAVGUcallcrw8V2t9EL4EhzJWrQUax5wLVMNS0+rUPA3k22Ncx4XXZS9o0MBH27Bo6BpNelZpS+/uh9KsNlY6bHCmJU9p8g7m3fVKn28H3KDYA5Pl/T8Z1ptDAVe0lXdQ2YoyyH2uyPIGHBZZIs2pDBS8R07+qN+E7Q==]]></Encrypt><AgentID>218</AgentID></xml>"#;
-    let good = callback_query("477715d11cdb4164915debcba66cb864d751f3e6", None);
+    let (head, tail) = body.split_at(96);
+    let frames =
+        [head, tail].map(|chunk| Ok::<_, Infallible>(Frame::data(Bytes::from_static(chunk))));
+    let uri = "/wecom?msg_signature=477715d11cdb4164915debcba66cb864d751f3e6&timestamp=1409659813&nonce=1372623149";
+    let request = http::Request::post(uri)
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(StreamBody::new(futures_util::stream::iter(frames)))
+        .unwrap();
+    let request = crate::webhook::read_post(request).await.unwrap();
+    assert_eq!(request.body().as_ref(), body);
+    assert_eq!(request.method(), http::Method::POST);
+    assert_eq!(request.uri(), uri);
     assert_eq!(
-        server.decode(&good, body).unwrap().get("Content"),
-        Some("hello")
+        request.headers()[http::header::CONTENT_TYPE],
+        "application/xml"
     );
-    assert!(server.decode(&callback_query("0", None), body).is_err());
+
+    let good = CallbackQuery::from_query_string(request.uri().query().unwrap()).unwrap();
+    let message = server.decode(&good, request.body()).unwrap();
+    assert!(message.is_encrypted());
+    assert_eq!(message.get("Content"), Some("hello"));
+    assert!(server
+        .decode(&callback_query("0", None), request.body())
+        .is_err());
     assert!(server
         .decode(
             &good,
