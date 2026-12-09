@@ -61,7 +61,7 @@ tests for the separate direct and component protocols.
 Evidence in [`official_account/protocol_tests.rs`](../src/official_account/protocol_tests.rs):
 
 - **O1:** `configuration_validates_credentials_without_debug_disclosure`
-- **O2:** `stable_tokens_cache_and_explicit_rotation_use_real_wire_shape`, `legacy_cache_and_stable_cache_are_separate`, `explicit_legacy_refresh_replaces_a_still_valid_cached_token`, `token_override_does_not_replace_direct_credentials_or_oauth`
+- **O2:** `standalone_stable_token_provider_fetches_and_caches_with_supplied_credentials`, `stable_tokens_cache_and_explicit_rotation_use_real_wire_shape`, `legacy_cache_and_stable_cache_are_separate`, `explicit_legacy_refresh_replaces_a_still_valid_cached_token`, `token_override_does_not_replace_direct_credentials_or_oauth`
 - **O3:** `global_retry_applies_to_business_calls_but_not_credential_or_login_exchanges`, `expired_application_token_is_rotated_and_replayed_once`
 - **O4:** `application_callback_access_requires_signatures_and_can_reply_without_closures`, `delegated_callback_receiver_can_differ_from_application_id`
 - **O5:** `authorization_urls_encode_redirects_and_require_explicit_state`, `oauth_exchange_refresh_userinfo_and_validation_use_user_tokens`, `component_oauth_is_a_distinct_protocol_and_checks_state`
@@ -89,7 +89,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `Account::getSecret` | `Config::expose_secret`; `None` on credential-free configurations. | O1 |
 | `Account::getToken` | Callback token supplied through validated configuration; no getter. | O4 (use) |
 | `Account::getAesKey` | AES key supplied through validated configuration; no getter. | O4 (use) |
-| `AccessToken::__construct` | `AccessTokenProvider::new` with `TokenMode` and optional `.with_transport`. | O2 (provider via app) |
+| `AccessToken::__construct` | `AccessTokenProvider::new` with `TokenMode` and optional `.with_transport`. | O2 (standalone stable provider sends credentials in JSON to `POST /cgi-bin/stable_token` once, then reads the cache) |
 | `AccessToken::getKey` | Separate `TokenCache` instances by provider and credential protocol; no string cache key. | O2 |
 | `AccessToken::setKey` | External stores and key policy live in a custom `TokenProvider`. | O2 (provider override) |
 | `AccessToken::getToken` | `TokenProvider::token` / product `access_token`. | O2 |

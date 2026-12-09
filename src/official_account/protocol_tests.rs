@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::{
     oauth::{OAuth, Scope},
-    Config, OfficialAccount, TokenMode,
+    AccessTokenProvider, Config, OfficialAccount, TokenMode,
 };
 use crate::kernel::{
     ApiError, FixedToken, HttpRequest, HttpResponse, RetryOptions, TokenProvider, Transport,
@@ -113,6 +113,47 @@ impl Transport for FixtureTransport {
 
 pub(crate) fn query(request: &HttpRequest) -> BTreeMap<String, String> {
     request.url.query_pairs().into_owned().collect()
+}
+
+#[tokio::test]
+async fn standalone_stable_token_provider_fetches_and_caches_with_supplied_credentials() {
+    const SECRET: &str = r#"fixture-secret+\""#;
+
+    let transport =
+        FixtureTransport::new(&[r#"{"access_token":"standalone-stable","expires_in":7200}"#]);
+    let provider = AccessTokenProvider::new("standalone-app", SECRET, TokenMode::Stable)
+        .unwrap()
+        .with_transport(transport.clone());
+    assert!(transport.requests().is_empty());
+
+    for _ in 0..2 {
+        assert_eq!(
+            provider.token().await.unwrap().expose_secret(),
+            "standalone-stable"
+        );
+    }
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 1);
+    let request = &requests[0];
+    assert_eq!(request.method, Method::POST);
+    assert_eq!(
+        request.url.as_str(),
+        "https://api.weixin.qq.com/cgi-bin/stable_token"
+    );
+    assert_eq!(
+        request.headers[reqwest::header::CONTENT_TYPE],
+        "application/json"
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&request.body).unwrap(),
+        json!({
+            "appid": "standalone-app",
+            "secret": SECRET,
+            "grant_type": "client_credential",
+            "force_refresh": false,
+        })
+    );
 }
 
 #[tokio::test]
