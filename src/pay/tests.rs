@@ -235,6 +235,7 @@ fn verifies_webhook_before_exposing_decrypted_event() {
     let response = signed_response(BODY);
     let notice = m.notification(&response.headers, BODY).unwrap();
     assert_eq!(notice.envelope()["id"], "mock-event-1");
+    assert_eq!(notice.event_type(), "TRANSACTION.SUCCESS");
     assert_eq!(notice.resource()["out_trade_no"], "offline123");
     assert!(notice.is_paid());
     assert!(!notice.is_refunded());

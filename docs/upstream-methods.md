@@ -378,7 +378,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Server::getRequestMessage` | `Merchant::notification`, `v2_notification`, `decrypt_xml_event`, or `decrypt_legacy_refund`. Legacy ECB exposes only unverified lookup hints. | P4 |
 | `Server::getDecryptedMessage` | Alias upstream; same verified decoding methods in Rust. | P4 |
 | `Message::getOriginalAttributes` | `Notification::envelope` exposes authenticated JSON; preserve original request bytes independently. | P4 |
-| `Message::getEventType` | `Notification::event_type` on a verified JSON notification. | P4 (via predicates) |
+| `Message::getEventType` | `Notification::event_type` on a verified JSON notification. | P4 (direct assertions for `TRANSACTION.SUCCESS` and all three signed refund event types) |
 | `Validator::__construct` | `Merchant` configured with trusted verification keys. | P1 |
 | `Validator::validate` | `Merchant::verify_v3`; checks unique headers, timestamp window and key validity. | P1, P4 |
 | `ResponseValidator::__construct` | `Pay` uses merchant verification keys. | P2 |
