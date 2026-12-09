@@ -61,7 +61,7 @@ tests for the separate direct and component protocols.
 Evidence in [`official_account/protocol_tests.rs`](../src/official_account/protocol_tests.rs):
 
 - **O1:** `configuration_validates_credentials_without_debug_disclosure`
-- **O2:** `standalone_stable_token_provider_caches_and_refreshes_without_forcing_rotation`, `stable_tokens_cache_and_explicit_rotation_use_real_wire_shape`, `legacy_cache_and_stable_cache_are_separate`, `standalone_legacy_token_provider_fetches_with_supplied_credentials_and_caches`, `explicit_legacy_refresh_replaces_a_still_valid_cached_token`, `token_override_does_not_replace_direct_credentials_or_oauth`
+- **O2:** `standalone_stable_token_provider_caches_and_refreshes_without_forcing_rotation`, `stable_tokens_cache_and_explicit_rotation_use_real_wire_shape`, `rebuilding_account_with_rotated_secret_does_not_inherit_token_cache`, `legacy_cache_and_stable_cache_are_separate`, `standalone_legacy_token_provider_fetches_with_supplied_credentials_and_caches`, `explicit_legacy_refresh_replaces_a_still_valid_cached_token`, `token_override_does_not_replace_direct_credentials_or_oauth`
 - **O3:** `global_retry_applies_to_business_calls_but_not_credential_or_login_exchanges`, `expired_application_token_is_rotated_and_replayed_once`
 - **O4:** `application_callback_access_requires_signatures_and_can_reply_without_closures`, `delegated_callback_receiver_can_differ_from_application_id`
 - **O5:** `authorization_urls_encode_redirects_and_require_explicit_state`, `oauth_exchange_refresh_userinfo_and_validation_use_user_tokens`, `component_oauth_is_a_distinct_protocol_and_checks_state`
@@ -422,7 +422,7 @@ in the product tables. PHP aliases are listed together with their target.
 | `InteractWithClient::createClient` | Product-specific application assembly; see each “createClient” entry. | Product protocol tests |
 | `InteractWithConfig::__construct` | Typed config and an application constructor. | O1, M1 and product tests |
 | `InteractWithConfig::getConfig` | Read typed configuration where exposed; otherwise keep the input configuration in the caller. | O1 |
-| `InteractWithConfig::setConfig` | Build an application with the new configuration so cached state isn't carried over accidentally. | — |
+| `InteractWithConfig::setConfig` | Build a new application with the replacement configuration, for example `OfficialAccount::from_config`. The built-in token cache belongs to each instance. | O2 ([`rebuilding_account_with_rotated_secret_does_not_inherit_token_cache`](../src/official_account/protocol_tests.rs): the same App ID with a new secret makes a fresh token request; repeated reads on both instances return their own cached tokens) |
 | `InteractWithHttpClient::getHttpClient` | `ApiClient::new` for an unauthenticated, origin-scoped client; product helpers manage their own raw exchanges. | M2, O5 |
 | `InteractWithHttpClient::setHttpClient` | `with_transport` with any `Transport` implementation. | M2, O2 |
 | `InteractWithServerRequest::getRequest` | Request belongs to the host HTTP handler; no request globals. | [Webhook adapter](../src/webhook.rs) doctest |

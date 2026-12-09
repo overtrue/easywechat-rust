@@ -218,6 +218,61 @@ async fn stable_tokens_cache_and_explicit_rotation_use_real_wire_shape() {
 }
 
 #[tokio::test]
+async fn rebuilding_account_with_rotated_secret_does_not_inherit_token_cache() {
+    const APP_ID: &str = "fixture-app";
+    const OLD_SECRET: &str = "old-fixture-secret";
+    const NEW_SECRET: &str = "new-fixture-secret";
+
+    let transport = FixtureTransport::new(&[
+        r#"{"access_token":"old-token","expires_in":7200}"#,
+        r#"{"access_token":"new-token","expires_in":7200}"#,
+    ]);
+    let build = |secret: &str| {
+        let config = Config::new(APP_ID, Some(secret.into()))
+            .unwrap()
+            .with_token_mode(TokenMode::Stable);
+        OfficialAccount::from_config(config)
+            .unwrap()
+            .with_transport(transport.clone())
+            .unwrap()
+    };
+
+    let old_account = build(OLD_SECRET);
+    assert_eq!(
+        old_account.access_token().await.unwrap().expose_secret(),
+        "old-token"
+    );
+    assert_eq!(transport.requests().len(), 1);
+    let new_account = build(NEW_SECRET);
+    for (account, token) in [
+        (&new_account, "new-token"),
+        (&old_account, "old-token"),
+        (&new_account, "new-token"),
+    ] {
+        assert_eq!(account.access_token().await.unwrap().expose_secret(), token);
+    }
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 2);
+    for (request, secret) in requests.iter().zip([OLD_SECRET, NEW_SECRET]) {
+        assert_eq!(request.method, Method::POST);
+        assert_eq!(
+            request.url.as_str(),
+            "https://api.weixin.qq.com/cgi-bin/stable_token"
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&request.body).unwrap(),
+            json!({
+                "appid": APP_ID,
+                "secret": secret,
+                "grant_type": "client_credential",
+                "force_refresh": false,
+            })
+        );
+    }
+}
+
+#[tokio::test]
 async fn legacy_cache_and_stable_cache_are_separate() {
     let transport = FixtureTransport::new(&[
         r#"{"access_token":"legacy","expires_in":7200}"#,
