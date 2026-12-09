@@ -120,7 +120,7 @@ including JSON replies on the server. The OAuth provider is an external Socialit
 Evidence in [`work/tests.rs`](../src/work/tests.rs):
 
 - **W1:** `token_and_generic_client_use_work_host_and_cache`, `standalone_corp_token_provider_fetches_and_caches_with_supplied_credentials`, `explicit_corp_token_refresh_replaces_a_still_valid_cached_token`, `rejected_token_refreshes_and_replays_once`, `overrides_do_not_replace_direct_credentials`
-- **W2:** `corp_and_agent_ticket_caches_and_signatures_are_distinct`, `work_instances_keep_separate_corp_ticket_caches_with_a_shared_transport`, `concurrently_requested_tickets_share_fetches_and_generated_config_matches_shape`
+- **W2:** `ticket_signature_matches_known_vector_with_or_without_fragment`, `corp_and_agent_ticket_caches_and_signatures_are_distinct`, `work_instances_keep_separate_corp_ticket_caches_with_a_shared_transport`, `concurrently_requested_tickets_share_fetches_and_generated_config_matches_shape`
 - **W3:** `injected_tickets_are_scoped_and_survive_transport_and_token_changes`
 - **W4:** `oauth_redirect_variants_encode_parameters_and_require_agent`, `oauth_exchange_fetches_user_and_private_details`, `oauth_external_user_skips_detail_calls`, `oauth_callback_rejects_wrong_state_before_any_http_request`
 - **W5:** `settings_configure_callback_and_oauth_without_exposing_secrets`, `work_callback_verifies_upstream_url_fixture`, `upstream_encrypted_xml_message_and_strict_signature`
@@ -155,7 +155,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Encryptor::__construct` | `callback::Encryptor::new` with the exact corp receiver; PHP allows an unspecified receiver. | W5, W6 |
 | `JsApiTicket::__construct` | Work creates separate corporate and per-agent ticket caches internally. | W2 |
 | `JsApiTicket::createConfigSignature` | `Work::config_signature` with URL before `#`. | W2 |
-| `JsApiTicket::getTicketSignature` | `work::ticket_signature`. | W2 (signer), W3 |
+| `JsApiTicket::getTicketSignature` | `work::ticket_signature`. | W2 (direct call matches the known SHA-1 signature for a fixed ticket, nonce, timestamp and URL, with or without a fragment) |
 | `JsApiTicket::getTicket` | `Work::corp_ticket`; default GET `/cgi-bin/get_jsapi_ticket`. | W2 |
 | `JsApiTicket::setKey` | Custom ticket provider owns the key policy. | W3 (injection) |
 | `JsApiTicket::getKey` | Built-in corporate cache is per `Work` instance; no string key. | W2 (two instances sharing a transport and CorpID each fetch once with their own API token and retain separate tickets) |

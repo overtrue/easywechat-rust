@@ -223,6 +223,19 @@ async fn rejected_token_refreshes_and_replays_once() {
     );
 }
 
+#[test]
+fn ticket_signature_matches_known_vector_with_or_without_fragment() {
+    for url in [
+        "https://www.easywechat.com/",
+        "https://www.easywechat.com/#fragment",
+    ] {
+        assert_eq!(
+            crate::work::ticket_signature("mock-ticket", "mock-nonce", 1601234567, url).unwrap(),
+            "22772d2fb393ab9f7f6a5a54168a566fbf1ab767"
+        );
+    }
+}
+
 #[tokio::test]
 async fn corp_and_agent_ticket_caches_and_signatures_are_distinct() {
     let mock = MockTransport::with_replies(&[
