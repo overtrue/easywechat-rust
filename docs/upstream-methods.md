@@ -65,7 +65,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 - **O3:** `global_retry_applies_to_business_calls_but_not_credential_or_login_exchanges`, `expired_application_token_is_rotated_and_replayed_once`
 - **O4:** `application_callback_access_requires_signatures_and_can_reply_without_closures`, `delegated_callback_receiver_can_differ_from_application_id`
 - **O5:** `authorization_urls_encode_redirects_and_require_explicit_state`, `oauth_exchange_refresh_userinfo_and_validation_use_user_tokens`, `component_oauth_is_a_distinct_protocol_and_checks_state`
-- **O6:** `authorizer_app_supports_api_and_tickets_but_not_direct_exchange`, `standalone_js_api_tickets_cache_independently_even_with_the_same_client`, `explicit_ticket_refresh_fetches_once_and_missing_ticket_is_redacted`, `js_sdk_config_signs_with_its_generated_nonce_and_timestamp`, `custom_ticket_source_survives_transport_and_application_token_replacement`; [signature fixture](../src/official_account/js_sdk.rs) `matches_upstream_fixture_and_wire_names`.
+- **O6:** `authorizer_app_supports_api_and_tickets_but_not_direct_exchange`, `standalone_js_api_tickets_cache_and_refresh_independently`, `explicit_ticket_refresh_fetches_once_and_missing_ticket_is_redacted`, `js_sdk_config_signs_with_its_generated_nonce_and_timestamp`, `custom_ticket_source_survives_transport_and_application_token_replacement`; [signature fixture](../src/official_account/js_sdk.rs) `matches_upstream_fixture_and_wire_names`.
 
 | PHP method | Rust entry and behavior | Evidence |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `AccessToken::getStableAccessToken` | A stable `AccessTokenProvider::refresh` makes a non-forced request; `force_refresh` / product `refresh_stable_access_token` requests rotation at WeChat. Product `stable_access_token` is cached. | O2 (explicit non-forced refresh and forced request paths), M1 |
 | `AccessToken::getAccessToken` | `OfficialAccount::refresh_legacy_access_token` calls `GET /cgi-bin/token` even when a cached token is valid, and replaces the cache on success. `legacy_access_token` reads the cache. | O2 (explicit refresh and subsequent cache hit) |
 | `JsApiTicket::getTicket` | `TokenProvider::token` on `JsApiTicket`. The constructor takes an already scoped `ApiClient`; inherited application-token methods belong to the separate provider. | O6 |
-| `JsApiTicket::refreshTicket` | `JsApiTicket::refresh`. | O6 |
+| `JsApiTicket::refreshTicket` | `JsApiTicket::refresh` fetches a ticket even with a valid cached entry and replaces it on success. | O6 (direct refresh sends one request; subsequent `token()` reads the refreshed ticket from cache) |
 | `JsApiTicket::configSignature` | `JsSdkConfig::sign` / `js_sdk_config_with_nonce`; signs the unnormalized URL before `#`. | O6 |
 | `JsApiTicket::getKey` | `JsApiTicket` owns its cache per instance; no string cache key. | O6 (two independently constructed providers sharing the same client each fetch once and retain their own ticket) |
 | `Server::__construct` | `CallbackServer::new` with `CallbackConfig`; `encrypted_only` is explicit. | O4 |
