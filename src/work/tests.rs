@@ -241,6 +241,18 @@ async fn corp_and_agent_ticket_caches_and_signatures_are_distinct() {
         .unwrap();
     assert_eq!(corp.signature, "22772d2fb393ab9f7f6a5a54168a566fbf1ab767");
     assert_eq!(corp.url, "https://www.easywechat.com/");
+    for (agent_id, expected_ticket, request_count) in [
+        (100001, "agent-one", 2),
+        (100002, "agent-two", 3),
+        (100001, "agent-one", 3),
+        (100002, "agent-two", 3),
+    ] {
+        assert_eq!(
+            work.agent_ticket(agent_id).await.unwrap().expose_secret(),
+            expected_ticket
+        );
+        assert_eq!(mock.requests.lock().unwrap().len(), request_count);
+    }
     let first = work
         .agent_config_signature(
             100001,
@@ -274,11 +286,19 @@ async fn corp_and_agent_ticket_caches_and_signatures_are_distinct() {
     let requests = mock.requests.lock().unwrap();
     assert_eq!(requests.len(), 3);
     assert_eq!(requests[0].url.path(), "/cgi-bin/get_jsapi_ticket");
-    assert_eq!(requests[1].url.path(), "/cgi-bin/ticket/get");
-    assert_eq!(
-        query_value(&requests[1], "type").as_deref(),
-        Some("agent_config")
-    );
+    for request in &requests[1..] {
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(request.url.path(), "/cgi-bin/ticket/get");
+        assert_eq!(request.url.query_pairs().count(), 2);
+        assert_eq!(
+            query_value(request, "type").as_deref(),
+            Some("agent_config")
+        );
+        assert_eq!(
+            query_value(request, "access_token").as_deref(),
+            Some("fixed-token")
+        );
+    }
 }
 
 #[tokio::test]

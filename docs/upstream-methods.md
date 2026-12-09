@@ -161,7 +161,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `JsApiTicket::getKey` | Built-in corporate cache is per `Work` instance; no string key. | W2 (two instances sharing a transport and CorpID each fetch once with their own API token and retain separate tickets) |
 | `JsApiTicket::createAgentConfigSignature` | `Work::agent_config_signature`. | W2, W3 |
 | `JsApiTicket::getAgentTicket` | `Work::agent_ticket`; default GET `/cgi-bin/ticket/get?type=agent_config`. | W2, W3 |
-| `JsApiTicket::getAgentKey` | Agent ID partitions the internal cache or selects the injected provider. | W2, W3 |
+| `JsApiTicket::getAgentKey` | Agent ID partitions the local cache or selects the injected provider. The default fetcher sends the API token, without an agent ID query parameter. | W2 (interleaved `Work::agent_ticket` calls for two agent IDs fetch once per ID and return distinct cached tickets), W3 (injected providers) |
 | `Server::__construct` | `Work::server` / `CallbackServer::work`; request supplied per call. | W5 |
 | `Server::serve` | `WorkServer::serve` / `serve_http`; encrypted challenge, uppercase `SUCCESS` on default ACK. `Work::bot_server` requires an empty encrypted receiver and can return encrypted JSON stream replies. | W5 (encrypted HTTP GET challenge), W6 (signed JSON dispatch and uppercase ACK; bot JSON response verified and decrypted) |
 | `Server::handleContactChanged` | `on_event(WorkEvent::ContactChanged, ...)`. | W6 (verified HTTP dispatch, including unknown change types) |
