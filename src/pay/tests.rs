@@ -964,16 +964,27 @@ fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
     assert!(sdk.get("timeStamp").is_none());
     assert_ne!(bridge["nonceStr"], mini["nonceStr"]);
     let app = m.app_config("p", "wxid").unwrap();
-    assert_eq!(app["package"], "Sign=WXPay");
-    assert_eq!(app["partnerid"], MCH);
+    let timestamp = app["timestamp"].as_u64().unwrap();
+    let nonce = app["noncestr"].as_str().unwrap();
+    let signature = app["sign"].as_str().unwrap();
+    assert!(timestamp > 0);
+    assert_eq!(nonce.len(), 32);
+    assert!(nonce.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    assert_eq!(
+        app,
+        json!({
+            "appid": "wxid",
+            "partnerid": MCH,
+            "prepayid": "p",
+            "noncestr": nonce,
+            "timestamp": timestamp,
+            "package": "Sign=WXPay",
+            "sign": signature,
+        })
+    );
     verify_merchant_signature(
-        format!(
-            "wxid\n{}\n{}\np\n",
-            app["timestamp"].as_u64().unwrap(),
-            app["noncestr"].as_str().unwrap()
-        )
-        .as_bytes(),
-        app["sign"].as_str().unwrap(),
+        format!("wxid\n{timestamp}\n{nonce}\np\n").as_bytes(),
+        signature,
     );
     let product_id = "产品 & 42";
     let url = m.native_product_url(product_id, "wxid").unwrap();
