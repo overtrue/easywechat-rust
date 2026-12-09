@@ -124,7 +124,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 - **W3:** `injected_tickets_are_scoped_and_survive_transport_and_token_changes`
 - **W4:** `oauth_redirect_variants_encode_parameters_and_require_agent`, `oauth_exchange_fetches_user_and_private_details`, `oauth_external_user_skips_detail_calls`, `oauth_callback_rejects_wrong_state_before_any_http_request`
 - **W5:** `settings_configure_callback_and_oauth_without_exposing_secrets`, `work_callback_verifies_upstream_url_fixture`, `upstream_encrypted_xml_message_and_strict_signature`
-- **W6:** `encrypted_json_contact_callbacks_dispatch_only_matching_handlers`, `http_dispatches_all_named_work_event_handlers`, `bot_json_accepts_empty_receiver_and_returns_encrypted_reply`
+- **W6:** `encrypted_json_contact_callbacks_dispatch_only_matching_handlers`, `http_dispatches_all_named_work_event_handlers`, `bot_http_accepts_empty_receiver_and_returns_encrypted_stream_reply`
 
 | PHP method | Rust entry and behavior | Evidence |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `JsApiTicket::getAgentTicket` | `Work::agent_ticket`; default GET `/cgi-bin/ticket/get?type=agent_config`. | W2, W3 |
 | `JsApiTicket::getAgentKey` | Agent ID partitions the internal cache or selects the injected provider. | W2, W3 |
 | `Server::__construct` | `Work::server` / `CallbackServer::work`; request supplied per call. | W5 |
-| `Server::serve` | `WorkServer::serve` / `serve_http`; encrypted challenge, uppercase `SUCCESS` on default ACK. | W5 (encrypted HTTP GET challenge), W6 (signed JSON over HTTP, verified dispatch and uppercase ACK) |
+| `Server::serve` | `WorkServer::serve` / `serve_http`; encrypted challenge, uppercase `SUCCESS` on default ACK. `Work::bot_server` requires an empty encrypted receiver and can return encrypted JSON stream replies. | W5 (encrypted HTTP GET challenge), W6 (signed JSON dispatch and uppercase ACK; bot JSON response verified and decrypted) |
 | `Server::handleContactChanged` | `on_event(WorkEvent::ContactChanged, ...)`. | W6 (verified HTTP dispatch, including unknown change types) |
 | `Server::handleUserTagUpdated` | `on_event(WorkEvent::UserTagUpdated, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::handleUserCreated` | `on_event(WorkEvent::UserCreated, ...)`. | W6 (verified HTTP dispatch) |
@@ -173,7 +173,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Server::handlePartyUpdated` | `on_event(WorkEvent::PartyUpdated, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::handlePartyDeleted` | `on_event(WorkEvent::PartyDeleted, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::handleBatchJobsFinished` | `on_event(WorkEvent::BatchJobsFinished, ...)`. | W6 (verified HTTP dispatch) |
-| `Server::addMessageListener` | `callbacks_mut().on_message`. | W6 (bot dispatch) |
+| `Server::addMessageListener` | `callbacks_mut().on_message`. | W6 (bot HTTP fixture calls the text listener only after verification and returns its encrypted stream reply) |
 | `Server::addEventListener` | `callbacks_mut().on_event`. | W6 (generic `batch_job_result` listener over HTTP) |
 | `Server::getRequestMessage` | Keep the original request at the framework boundary; verified messages are exposed separately. | — |
 | `Server::getDecryptedMessage` | `WorkServer::decode`; exact receiver and authenticated fields only. | W5, W6 |

@@ -781,27 +781,63 @@ async fn http_dispatches_all_named_work_event_handlers() {
     }
 }
 
-#[test]
-fn bot_json_accepts_empty_receiver_and_returns_encrypted_reply() {
+#[tokio::test]
+async fn bot_http_accepts_empty_receiver_and_returns_encrypted_stream_reply() {
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
+    use crate::webhook::WebhookError;
+
+    const TOKEN: &str = "QDG6eK";
+    const KEY: &str = "jWmYm7qr5nMoAUwZRjGtBxmz3KA1tkAj3ykkR6q2B2C";
+    const SIGNATURE: &str = "49e35a9727dc07cecef6b303eb407e96219fea67";
+    const BODY: &[u8] = br#"{"encrypt":"sKqRbbiSUnDhFHOvPjtUMTi3GzFfektFKvBUNOExSve1xPfcG17FcdPFbWD6lMvhXtsbEYHcgcFv+1lKg/ZwPQDMzTDy9+AzPm2Vu98WnuNA++V2A1hRbGhADO24sHEC"}"#;
+
     let work = Work::from_token(
         "wx5823bf96d3bd56c7",
         Arc::new(FixedToken::new("token").unwrap()),
     )
     .unwrap();
-    let mut server = work
-        .bot_server("QDG6eK", "jWmYm7qr5nMoAUwZRjGtBxmz3KA1tkAj3ykkR6q2B2C")
-        .unwrap();
-    server.callbacks_mut().on_message("text", |_| Ok(CallbackReply::Structured(serde_json::json!({"msgtype":"stream","stream":{"id":"id00001","finish":true,"content":"accepted"}}))));
-    let body = br#"{"encrypt":"sKqRbbiSUnDhFHOvPjtUMTi3GzFfektFKvBUNOExSve1xPfcG17FcdPFbWD6lMvhXtsbEYHcgcFv+1lKg/ZwPQDMzTDy9+AzPm2Vu98WnuNA++V2A1hRbGhADO24sHEC"}"#;
-    let query = callback_query("49e35a9727dc07cecef6b303eb407e96219fea67", None);
-    let response = server.serve(&query, body).unwrap();
-    let value: Value = serde_json::from_str(&response.body).unwrap();
-    let encryptor = crate::callback::Encryptor::new(
-        "QDG6eK",
-        "jWmYm7qr5nMoAUwZRjGtBxmz3KA1tkAj3ykkR6q2B2C",
-        "",
-    )
-    .unwrap();
+    let mut server = work.bot_server(TOKEN, KEY).unwrap();
+    let expected = serde_json::json!({
+        "msgtype": "stream",
+        "stream": {"id": "id00001", "finish": true, "content": "accepted"}
+    });
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_calls = calls.clone();
+    let handler_reply = expected.clone();
+    server.callbacks_mut().on_message("text", move |message| {
+        assert!(message.is_encrypted());
+        handler_calls.fetch_add(1, Ordering::Relaxed);
+        Ok(CallbackReply::Structured(handler_reply.clone()))
+    });
+    let request = |signature| {
+        http::Request::post(format!(
+            "/wecom/bot?msg_signature={signature}&timestamp=1409659813&nonce=1372623149"
+        ))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .body(Full::new(Bytes::from_static(BODY)))
+        .unwrap()
+    };
+    assert_eq!(
+        server
+            .serve_http(request("0000000000000000000000000000000000000000"))
+            .await
+            .unwrap_err(),
+        WebhookError::Protocol(CallbackError::InvalidSignature)
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+
+    let response = server.serve_http(request(SIGNATURE)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[http::header::CONTENT_TYPE],
+        "application/json"
+    );
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let value: Value = serde_json::from_slice(&body).unwrap();
+    assert!(value.get("stream").is_none());
+    let encryptor = crate::callback::Encryptor::new(TOKEN, KEY, "").unwrap();
     let reply = encryptor
         .decrypt(
             value["encrypt"].as_str().unwrap(),
@@ -810,16 +846,15 @@ fn bot_json_accepts_empty_receiver_and_returns_encrypted_reply() {
             &value["timestamp"].to_string(),
         )
         .unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&reply).unwrap(), expected);
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+    let corporate_server = work.server(TOKEN, KEY, CallbackFormat::Json).unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(&reply).unwrap()["stream"]["content"],
-        "accepted"
+        corporate_server
+            .serve_http(request(SIGNATURE))
+            .await
+            .unwrap_err(),
+        WebhookError::Protocol(CallbackError::ReceiverMismatch)
     );
-    let corporate_server = work
-        .server(
-            "QDG6eK",
-            "jWmYm7qr5nMoAUwZRjGtBxmz3KA1tkAj3ykkR6q2B2C",
-            CallbackFormat::Json,
-        )
-        .unwrap();
-    assert!(corporate_server.decode(&query, body).is_err());
 }
