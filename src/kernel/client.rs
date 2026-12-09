@@ -1399,13 +1399,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn streaming_multipart_upload_sends_file_and_token_via_http() {
-        use reqwest::multipart::{Form, Part};
+    async fn streaming_multipart_upload_sends_two_binary_files_and_token_via_http() {
+        use reqwest::multipart::Form;
         use tokio::{
             io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
             net::TcpListener,
             time::timeout,
         };
+
+        const MEDIA: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff";
+        const THUMBNAIL: &[u8] = b"\x00preview\x80\r\n";
+        let files = tempfile::tempdir().unwrap();
+        let media = files.path().join("upload.png");
+        let thumbnail = files.path().join("preview.bin");
+        tokio::fs::write(&media, MEDIA).await.unwrap();
+        tokio::fs::write(&thumbnail, THUMBNAIL).await.unwrap();
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -1416,6 +1424,7 @@ mod tests {
             stream.read_line(&mut line).await.unwrap();
             assert_eq!(line, "POST /upload?access_token=fixture HTTP/1.1\r\n");
             let mut content_length = None;
+            let mut boundary = None;
             loop {
                 line.clear();
                 assert_ne!(stream.read_line(&mut line).await.unwrap(), 0);
@@ -1425,12 +1434,23 @@ mod tests {
                 if let Some(value) = line.strip_prefix("content-length: ") {
                     content_length = Some(value.trim().parse().unwrap());
                 }
+                if let Some(value) =
+                    line.strip_prefix("content-type: multipart/form-data; boundary=")
+                {
+                    boundary = Some(value.trim().to_owned());
+                }
             }
             let mut bytes = vec![0; content_length.unwrap()];
             stream.read_exact(&mut bytes).await.unwrap();
-            let body = String::from_utf8(bytes).unwrap();
-            assert!(body.contains("name=\"media\"; filename=\"fixture.xml\""));
-            assert!(body.contains(include_str!("../official_account/fixtures/callback.xml")));
+            let boundary = boundary.unwrap();
+            let expected = [
+                format!("--{boundary}\r\nContent-Disposition: form-data; name=\"media\"; filename=\"upload.png\"\r\nContent-Type: image/png\r\n\r\n").as_bytes(),
+                MEDIA,
+                format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"thumb\"; filename=\"preview.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n").as_bytes(),
+                THUMBNAIL,
+                format!("\r\n--{boundary}--\r\n").as_bytes(),
+            ].concat();
+            assert_eq!(bytes, expected);
             stream
                 .get_mut()
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
@@ -1452,12 +1472,20 @@ mod tests {
                 "access_token",
                 Arc::new(super::super::FixedToken::new("fixture").unwrap()),
             );
-            let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("src/official_account/fixtures/callback.xml");
-            let part = Part::file(file).await.unwrap().file_name("fixture.xml");
-            let body = UploadBody::Multipart(Form::new().part("media", part));
+            let form = Form::new()
+                .file("media", &media)
+                .await
+                .unwrap()
+                .file("thumb", &thumbnail)
+                .await
+                .unwrap();
             let response = client
-                .upload(Method::POST, "upload", RequestOptions::default(), body)
+                .upload(
+                    Method::POST,
+                    "upload",
+                    RequestOptions::default(),
+                    UploadBody::Multipart(form),
+                )
                 .await
                 .unwrap();
             assert_eq!(response.bytes(), b"{}");
