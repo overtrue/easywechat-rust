@@ -377,7 +377,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Server::handleRefunded` | `Notification::is_refunded` in a handler: `REFUND.SUCCESS`, `REFUND.ABNORMAL`, `REFUND.CLOSED`. The predicate identifies the event category; it does not indicate success. | P4 |
 | `Server::getRequestMessage` | `Merchant::notification`, `v2_notification`, `decrypt_xml_event`, or `decrypt_legacy_refund`. Legacy ECB exposes only unverified lookup hints. | P4 |
 | `Server::getDecryptedMessage` | Alias upstream; same verified decoding methods in Rust. | P4 |
-| `Message::getOriginalAttributes` | `Notification::envelope` exposes authenticated JSON; preserve original request bytes independently. | P4 |
+| `Message::getOriginalAttributes` | `Notification::envelope` exposes authenticated JSON; preserve original request bytes independently. | P4 (the verified envelope equals the entire parsed fixture, including the encrypted resource) |
 | `Message::getEventType` | `Notification::event_type` on a verified JSON notification. | P4 (direct assertions for `TRANSACTION.SUCCESS` and all three signed refund event types) |
 | `Validator::__construct` | `Merchant` configured with trusted verification keys. | P1 |
 | `Validator::validate` | `Merchant::verify_v3`; checks unique headers, timestamp window and key validity. | P1, P4 |

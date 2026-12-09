@@ -234,7 +234,8 @@ fn verifies_webhook_before_exposing_decrypted_event() {
     let m = merchant();
     let response = signed_response(BODY);
     let notice = m.notification(&response.headers, BODY).unwrap();
-    assert_eq!(notice.envelope()["id"], "mock-event-1");
+    let original: Value = serde_json::from_slice(BODY).unwrap();
+    assert_eq!(notice.envelope(), &original);
     assert_eq!(notice.event_type(), "TRANSACTION.SUCCESS");
     assert_eq!(notice.resource()["out_trade_no"], "offline123");
     assert!(notice.is_paid());
@@ -244,7 +245,7 @@ fn verifies_webhook_before_exposing_decrypted_event() {
         m.notification(&HeaderMap::new(), b"not json").unwrap_err(),
         PayError::InvalidSignature
     );
-    let mut doc = notice.envelope().clone();
+    let mut doc = original;
     doc["resource"]["associated_data"] = json!("wrong");
     let body = serde_json::to_vec(&doc).unwrap();
     assert_eq!(
