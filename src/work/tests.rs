@@ -282,6 +282,49 @@ async fn corp_and_agent_ticket_caches_and_signatures_are_distinct() {
 }
 
 #[tokio::test]
+async fn work_instances_keep_separate_corp_ticket_caches_with_a_shared_transport() {
+    let mock = MockTransport::with_replies(&[
+        r#"{"errcode":0,"ticket":"first-corp-ticket","expires_in":7200}"#,
+        r#"{"errcode":0,"ticket":"second-corp-ticket","expires_in":7200}"#,
+    ]);
+    let app = |token| {
+        Work::from_token("corp-id", Arc::new(FixedToken::new(token).unwrap()))
+            .unwrap()
+            .with_transport(mock.clone())
+            .unwrap()
+    };
+    let first = app("first-api-token");
+    let second = app("second-api-token");
+
+    assert_eq!(
+        first.corp_ticket().await.unwrap().expose_secret(),
+        "first-corp-ticket"
+    );
+    assert_eq!(mock.requests.lock().unwrap().len(), 1);
+    assert_eq!(
+        second.corp_ticket().await.unwrap().expose_secret(),
+        "second-corp-ticket"
+    );
+    assert_eq!(mock.requests.lock().unwrap().len(), 2);
+
+    for (work, expected) in [
+        (&first, "first-corp-ticket"),
+        (&second, "second-corp-ticket"),
+    ] {
+        assert_eq!(work.corp_ticket().await.unwrap().expose_secret(), expected);
+    }
+    let requests = mock.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    for (request, token) in requests.iter().zip(["first-api-token", "second-api-token"]) {
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(request.url.host_str(), Some("qyapi.weixin.qq.com"));
+        assert_eq!(request.url.path(), "/cgi-bin/get_jsapi_ticket");
+        assert_eq!(request.url.query_pairs().count(), 1);
+        assert_eq!(query_value(request, "access_token").as_deref(), Some(token));
+    }
+}
+
+#[tokio::test]
 async fn injected_tickets_are_scoped_and_survive_transport_and_token_changes() {
     let mock = MockTransport::with_replies(&[r#"{"ticket":"fetched-ticket","expires_in":7200}"#]);
     let fixed = |value| Arc::new(FixedToken::new(value).unwrap());
