@@ -1,4 +1,4 @@
-# easywechat-rust
+# easywechat
 
 An independent Rust port of the ideas and APIs in
 [EasyWeChat 6.20.0](https://github.com/w7corp/easywechat/releases/tag/6.20.0).
@@ -6,13 +6,15 @@ This is a bootstrap, not a drop-in replacement for the PHP SDK.
 
 ## Available now
 
+After release, install with `cargo add easywechat`.
+
 Request a WeChat Official Account stable access token over HTTPS. The client
 returns the token lifetime separately, redacts secrets from debug output, and
 does not follow redirects or include response bodies in errors. The normal
 method does not force rotation; the separate refresh method does.
 
 ```rust
-use easywechat_rust::official_account::OfficialAccount;
+use easywechat::official_account::OfficialAccount;
 
 let account = OfficialAccount::new(
     std::env::var("WECHAT_APP_ID")?,
