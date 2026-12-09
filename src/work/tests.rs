@@ -107,6 +107,42 @@ async fn token_and_generic_client_use_work_host_and_cache() {
 }
 
 #[tokio::test]
+async fn standalone_corp_token_provider_fetches_and_caches_with_supplied_credentials() {
+    let mock = MockTransport::with_replies(&[
+        r#"{"errcode":0,"access_token":"standalone-token","expires_in":7200}"#,
+    ]);
+    let provider = AccessTokenProvider::new("standalone-corp", "fixture-secret+A/B=&")
+        .unwrap()
+        .with_transport(mock.clone());
+    assert!(mock.requests.lock().unwrap().is_empty());
+
+    for _ in 0..2 {
+        assert_eq!(
+            provider.token().await.unwrap().expose_secret(),
+            "standalone-token"
+        );
+    }
+
+    let requests = mock.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    let request = &requests[0];
+    assert_eq!(request.method, Method::GET);
+    assert_eq!(request.url.scheme(), "https");
+    assert_eq!(request.url.host_str(), Some("qyapi.weixin.qq.com"));
+    assert_eq!(request.url.path(), "/cgi-bin/gettoken");
+    assert_eq!(request.url.query_pairs().count(), 2);
+    assert_eq!(
+        query_value(request, "corpid").as_deref(),
+        Some("standalone-corp")
+    );
+    assert_eq!(
+        query_value(request, "corpsecret").as_deref(),
+        Some("fixture-secret+A/B=&")
+    );
+    assert!(request.body.is_empty());
+}
+
+#[tokio::test]
 async fn explicit_corp_token_refresh_replaces_a_still_valid_cached_token() {
     let mock = MockTransport::with_replies(&[
         r#"{"errcode":0,"access_token":"corp-token-1","expires_in":7200}"#,

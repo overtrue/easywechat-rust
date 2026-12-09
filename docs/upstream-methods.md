@@ -119,7 +119,7 @@ including JSON replies on the server. The OAuth provider is an external Socialit
 
 Evidence in [`work/tests.rs`](../src/work/tests.rs):
 
-- **W1:** `token_and_generic_client_use_work_host_and_cache`, `explicit_corp_token_refresh_replaces_a_still_valid_cached_token`, `rejected_token_refreshes_and_replays_once`, `overrides_do_not_replace_direct_credentials`
+- **W1:** `token_and_generic_client_use_work_host_and_cache`, `standalone_corp_token_provider_fetches_and_caches_with_supplied_credentials`, `explicit_corp_token_refresh_replaces_a_still_valid_cached_token`, `rejected_token_refreshes_and_replays_once`, `overrides_do_not_replace_direct_credentials`
 - **W2:** `corp_and_agent_ticket_caches_and_signatures_are_distinct`, `concurrently_requested_tickets_share_fetches_and_generated_config_matches_shape`
 - **W3:** `injected_tickets_are_scoped_and_survive_transport_and_token_changes`
 - **W4:** `oauth_redirect_variants_encode_parameters_and_require_agent`, `oauth_exchange_fetches_user_and_private_details`, `oauth_external_user_skips_detail_calls`, `oauth_callback_rejects_wrong_state_before_any_http_request`
@@ -133,7 +133,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Account::getSecret` | Input to `WorkConfig::new`; no getter. | W1 (use) |
 | `Account::getToken` | Input to `with_callback`; no getter. | W5 (use) |
 | `Account::getAesKey` | Input to `with_callback`; no getter. | W5 (use) |
-| `AccessToken::__construct` | `work::AccessTokenProvider::new` / `with_transport`. | W1 (via product constructor) |
+| `AccessToken::__construct` | `work::AccessTokenProvider::new(corp_id, secret)` with optional `with_transport`. | W1 (standalone provider sends the supplied credentials to `GET /cgi-bin/gettoken` once and caches the result) |
 | `AccessToken::getKey` | Per-instance cache; no string key. | W1 (reuse) |
 | `AccessToken::setKey` | Inject a provider to manage external cache keys. | — |
 | `AccessToken::getToken` | `TokenProvider::token` / `Work::access_token`. | W1 |
