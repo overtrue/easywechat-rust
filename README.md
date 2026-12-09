@@ -1,66 +1,89 @@
 # wekit
 
-An async Rust SDK for WeChat and WeCom, based on the protocols and application
-features in [EasyWeChat 6.20.0](https://github.com/w7corp/easywechat/releases/tag/6.20.0).
+An async Rust SDK for WeChat, WeCom, and WeChat Pay.
 
-## Quick start
+## Start here
 
-After release, install with `cargo add wekit`.
+Install with `cargo add wekit`. If a project already depends on `weixin`, it
+re-exports the same SDK; use one crate name consistently.
 
-Use the product's authenticated client for endpoints that take standard WeChat
-application credentials. Here is an Official Account request; `client()`
-obtains and caches the stable access token for you.
+1. Identify the product, account type, and operation. Use the table below to find
+   the Rust entry point.
+2. Check the [Rust API docs](https://docs.rs/wekit) for the version in your
+   `Cargo.lock`, and use the product's official API docs for paths, fields, and
+   permissions. Use a dedicated SDK method when one exists; otherwise call
+   the documented endpoint through the product's authenticated client.
+3. Keep credentials in the host application's secret store or environment.
+   Exercise the integration offline with an injected `Transport` before making
+   requests with real credentials.
+
+## Choose the product
+
+| If the task involves… | Start with |
+| --- | --- |
+| Official Account tokens, OAuth, callbacks, or JS-SDK signatures | `official_account::OfficialAccount` |
+| Mini Program login, session decryption, phone-number codes, or callbacks | `mini_app::MiniApp` |
+| A WeCom organization's own applications, agent tickets, or bot callbacks | `work::Work` and `work::WorkConfig` |
+| A WeChat third-party platform managing authorized Official Accounts or Mini Programs | `open_platform::OpenPlatform` |
+| A WeCom third-party provider managing suites or authorized corporations | `open_work::OpenWork` and `open_work::OpenWorkConfig` |
+| WeChat Pay requests, notifications, certificates, bills, or invocation signatures | `pay::Pay` for requests; `pay::Merchant` for signing, verification, and notifications |
+
+## Example: call an Official Account endpoint
+
+For a standalone Tokio binary, add `serde_json` and Tokio with the
+`macros,rt-multi-thread` features. Read `WECHAT_APP_ID` and `WECHAT_APP_SECRET`
+from the environment. `OfficialAccount::new` selects the stable token protocol;
+the authenticated client fetches the token on demand and reuses it.
 
 ```rust
 use wekit::official_account::OfficialAccount;
 
-let account = OfficialAccount::new(
-    std::env::var("WECHAT_APP_ID")?,
-    std::env::var("WECHAT_APP_SECRET")?,
-)?;
-let followers: serde_json::Value = account.client().get("/cgi-bin/user/get", &[]).await?;
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let account = OfficialAccount::new(
+        std::env::var("WECHAT_APP_ID")?,
+        std::env::var("WECHAT_APP_SECRET")?,
+    )?;
+    let _followers: serde_json::Value = account.client().get("/cgi-bin/user/get", &[]).await?;
+    Ok(())
+}
 ```
 
-`stable_access_token()` also exposes the cached token directly, and
-`refresh_stable_access_token()` asks WeChat to rotate it. For the legacy token
-endpoint, use `OfficialAccount::from_config` with `TokenMode::Legacy`.
+Use `OfficialAccount::from_config` with `TokenMode::Legacy` when you need the
+legacy token protocol. Call `refresh_stable_access_token` only when you intend
+to ask WeChat to rotate a stable token.
 
-## Product modules
+## Integration rules
 
-| Rust module | Capabilities |
-| --- | --- |
-| `official_account` | Stable and legacy tokens, browser and QR OAuth, callbacks, JS-SDK tickets and signatures |
-| `mini_app` | Login code exchange, session decryption, phone-number codes, callbacks |
-| `work` | WeCom application tokens, OAuth and SSO, corp and agent JS-SDK signatures, app and bot callbacks |
-| `open_platform` | Component tickets and tokens, pre-authorization, authorizer refresh, and delegated Official Account and Mini Program clients |
-| `open_work` | WeCom provider, suite, and authorized corporation credentials, authorization, OAuth, callbacks, and JS-SDK |
-| `pay` | Signed API v3 and v2 requests, notification verification and decryption, streamed bills and media, platform certificate downloads, and client-side payment configuration |
+- **Clients and retries:** Reuse product instances to retain their in-process
+  caches. Inject a `TokenProvider` or the applicable store for shared credentials.
+  The default transport requires HTTPS and rejects redirects. Transient retries
+  are opt-in, and buffered writes require explicit permission to replay. Use
+  `kernel::ApiClient` and `RequestOptions` for JSON, XML, form and multipart
+  business requests; use `pay::Pay` for signed payment requests.
+- **Callbacks and OAuth:** Pass the original `http::Request` to the product's
+  `serve_http` adapter. If the application needs to keep the raw body, use
+  `webhook::read_post` and pass the retained query and body to the product's
+  verifier. The host owns OAuth `state`, callback deduplication, and persistent
+  credential storage when needed.
+- **Payments and large files:** Configure trusted verification keys for Pay v3.
+  Choose `Merchant::serve_v3_http`, `serve_v2_http`, or `serve_xml_event_http`
+  for the configured notification protocol. Use `ApiClient::execute_stream`
+  and `upload` for general downloads and uploads. For Pay, use `v2_bill_stream`
+  or `v3_bill_to` for ordinary bills, `v3_ecommerce_bill_to` or
+  `v3_sub_merchant_bill_to` for encrypted fund-flow bills, and
+  `upload_media_file` for signed media uploads.
 
-The generic `kernel::ApiClient` accepts typed JSON, XML, form and multipart
-requests, and returns typed data or raw bytes. Inject a `Transport` to test
-requests offline, or a `TokenProvider` to share credentials across processes.
-Keep application instances alive to reuse their in-process caches.
-Use `ApiClient::retry` or `retry_using` to opt into transient retries. Official
-Account and MiniApp also accept `Config::with_retry` for their API clients.
+## Verify and find more detail
 
-For large files, `ApiClient::execute_stream` reads downloads incrementally and
-`ApiClient::upload` accepts a streaming body or multipart form. For WeChat Pay,
-use `v2_bill_stream` or `v3_bill_to` for ordinary bills. For encrypted fund-flow
-bills, `v3_ecommerce_bill_to` and `v3_sub_merchant_bill_to` decrypt and verify each
-part before writing the assembled bill. `upload_media_file` signs the metadata
-and streams the file.
-
-Use `server.serve_http(request)` to connect a callback server to an HTTP
-framework using `http` and `http-body`, such as Hyper or Axum. It handles
-GET challenges and verifies POST callbacks before dispatching them. For Pay,
-`Merchant::serve_v3_http` and `serve_v2_http` acknowledge a notification only
-after verification and successful processing by your handler.
-
-See the [upstream migration map](docs/upstream.md) for implementation details,
-storage responsibilities and compatibility limits. Run `cargo test --locked`
-to check the offline fixtures, doctests, streaming over loopback, and Pay mTLS. For a
-live stable-token request, set `WECHAT_APP_ID` and `WECHAT_APP_SECRET` and run
-`cargo run --example official_account_token`.
+- Run `cargo test --workspace --locked` from the repository for offline protocol
+  fixtures, loopback HTTP/TLS tests, and doctests. Live authorization, callbacks,
+  payments, refunds, and bill downloads require appropriately configured accounts.
+- See [AGENTS.md](AGENTS.md) for instructions on changing this repository.
+- [EasyWeChat](https://github.com/w7corp/easywechat) is a design reference.
+  If migrating from PHP, use the [migration notes](docs/upstream.md) and
+  [method inventory](docs/upstream-methods.md) to check Rust equivalents,
+  intentional differences, and offline evidence.
 
 ## License
 
