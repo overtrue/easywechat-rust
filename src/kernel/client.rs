@@ -1806,7 +1806,9 @@ mod tests {
 
     #[tokio::test]
     async fn buffered_http_response_preserves_status_repeated_headers_and_binary_body() {
-        let mut raw = HttpResponse::new(StatusCode::NOT_FOUND, b"\x00\xff");
+        let original_body = b"\x00\xff";
+        let replacement_body = b"\x80new\r\n\x00";
+        let mut raw = HttpResponse::new(StatusCode::NOT_FOUND, original_body);
         let header = HeaderName::from_static("x-example");
         raw.headers
             .append(&header, HeaderValue::from_static("first"));
@@ -1815,7 +1817,7 @@ mod tests {
         let client = ApiClient::new("https://api.weixin.qq.com")
             .unwrap()
             .with_transport(mock_with([Ok(raw)]));
-        let mut response = client
+        let response = client
             .execute_unchecked(Method::GET, "/example", RequestOptions::default())
             .await
             .unwrap()
@@ -1829,6 +1831,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["first", "second"]
         );
+        assert_eq!(
+            response.body().clone().collect().await.unwrap().to_bytes(),
+            original_body.as_slice()
+        );
+
+        let original_headers = response.headers().clone();
+        let mut response = response.map(|_| Full::new(Bytes::from_static(replacement_body)));
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        assert_eq!(response.headers(), &original_headers);
+
         *response.version_mut() = http::Version::HTTP_2;
         assert_eq!(response.version(), http::Version::HTTP_2);
         *response.status_mut() = StatusCode::GONE;
@@ -1846,7 +1858,7 @@ mod tests {
         assert!(!response.headers().contains_key(&header));
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),
-            b"\x00\xff".as_slice()
+            replacement_body.as_slice()
         );
     }
 

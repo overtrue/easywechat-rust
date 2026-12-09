@@ -559,7 +559,8 @@ distinguish an SDK entry from functionality owned by a Rust library or caller.
 | `ServerResponse::getProtocolVersion`, `withProtocolVersion` | `http::Response::version` / `version_mut`; SDK buffered responses preserve status/headers/body, not the origin's protocol version. | H2 (set and read HTTP/2 on the converted framework response) |
 | `ServerResponse::getHeaders`, `hasHeader`, `getHeader`, `getHeaderLine` | `http::Response::headers`, `HeaderMap::contains_key`, `get_all`, explicit joining. | H2 |
 | `ServerResponse::withHeader`, `withAddedHeader`, `withoutHeader` | `headers_mut().insert`, `append`, `remove`. | H2 (replace repeated values, append another, then remove the header) |
-| `ServerResponse::getBody`, `withBody` | `body()`, `body_mut()` or `map`. | H2, P4 |
+| `ServerResponse::getBody` | `http::Response::body` or `into_body`. | H2 (read the original binary body from the converted response), P4 |
+| `ServerResponse::withBody` | `http::Response::map` replaces the body; `body_mut` can update it in place. | H2 ([`buffered_http_response_preserves_status_repeated_headers_and_binary_body`](../src/kernel/client.rs): `map` replaces the body byte-for-byte while preserving the status and both header values) |
 | `ServerResponse::getStatusCode`, `withStatus` | `status()` / `status_mut()`. | H2 |
 | `ServerResponse::getReasonPhrase` | `StatusCode::canonical_reason`; HTTP version and transport determine wire representation. | H2 (read the canonical phrase after updating the framework response status) |
 | `ServerResponse::send`, `sendHeaders`, `sendContent`, `closeOutputBuffers` | Return an `http::Response` to the host server; no PHP process-output control. | Webhook doctest |
