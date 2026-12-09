@@ -391,7 +391,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Utils::encryptWithRsaPublicKey` | `Merchant::encrypt_sensitive` uses RSA-OAEP with SHA-1 and a trusted key. | P5 |
 | `Utils::createV2Signature` | `Merchant::v2_signature`; explicit MD5/HMAC, sorted fields, omits empty values and `sign`. | P3 |
 | `URLSchemeBuilder::__construct` | URL builders are on `Merchant`. | P5 |
-| `URLSchemeBuilder::forProduct` | `Merchant::native_product_url` sends one scalar signature. Upstream nests the signed array under `sign`. | P5 |
+| `URLSchemeBuilder::forProduct` | `Merchant::native_product_url` sends one scalar signature. Upstream nests the signed array under `sign`. | P5 (exact query fields and independent MD5 recomputation from decoded values, including Unicode and `&` in `product_id`) |
 | `URLSchemeBuilder::forCodeUrl` | `Merchant::native_code_url` encodes `sr` as one query value. Upstream interpolates the input verbatim. | P5 |
 
 The Pay v3 generic request signs exact bytes but sets JSON content type;

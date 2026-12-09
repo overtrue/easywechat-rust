@@ -942,6 +942,8 @@ fn ambiguous_legacy_xml_is_never_used_as_a_signed_field_map() {
 
 #[test]
 fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
+    use md5::{Digest, Md5};
+
     let m = merchant();
     let bridge = m.bridge_config("p", "wxid", PaySignType::Rsa).unwrap();
     let sdk = m.sdk_config("p", "wxid", PaySignType::Rsa).unwrap();
@@ -972,11 +974,33 @@ fn invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields() {
         .as_bytes(),
         app["sign"].as_str().unwrap(),
     );
-    let url = m.native_product_url("产品 & 42", "wxid").unwrap();
+    let product_id = "产品 & 42";
+    let url = m.native_product_url(product_id, "wxid").unwrap();
     assert_eq!(url.scheme(), "weixin");
-    let params = url.query_pairs().into_owned().collect();
-    m.verify_v2(&params, V2Algorithm::Md5).unwrap();
-    assert_eq!(params["product_id"], "产品 & 42");
+    assert_eq!(url.host_str(), Some("wxpay"));
+    assert_eq!(url.path(), "/bizpayurl");
+    assert_eq!(url.query_pairs().count(), 6);
+    let params: V2Fields = url.query_pairs().into_owned().collect();
+    let nonce = &params["nonce_str"];
+    let timestamp = &params["time_stamp"];
+    assert!(!nonce.is_empty());
+    assert!(timestamp.parse::<u64>().unwrap() > 0);
+    let message = format!(
+        "appid={}&mch_id={}&nonce_str={nonce}&product_id={}&time_stamp={timestamp}&key={V2_KEY}",
+        params["appid"], params["mch_id"], params["product_id"]
+    );
+    let signature = hex::encode_upper(Md5::digest(message.as_bytes()));
+    assert_eq!(
+        params,
+        fields(&[
+            ("appid", "wxid"),
+            ("mch_id", MCH),
+            ("nonce_str", nonce),
+            ("product_id", product_id),
+            ("time_stamp", timestamp),
+            ("sign", &signature),
+        ])
+    );
     let code = "weixin://wxpay/bizpayurl?pr=A+B&x=1";
     let params: V2Fields = Merchant::native_code_url(code)
         .unwrap()
