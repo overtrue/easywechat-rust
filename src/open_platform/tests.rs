@@ -199,14 +199,52 @@ fn json_platform_server_only_persists_tickets_with_the_ticket_info_type() {
     }
 }
 
-#[test]
-fn dispatches_all_special_authorization_events() {
+#[tokio::test]
+async fn dispatches_all_special_authorization_events() {
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
     let fixture: Value =
         serde_json::from_str(include_str!("fixtures/authorization_events.json")).unwrap();
-    for item in fixture.as_array().unwrap() {
-        let app = platform();
+    let app = platform();
+    let mut server = app.server();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let events = [
+        ("authorized", EventKind::Authorized, Some("auth-code")),
+        (
+            "updateauthorized",
+            EventKind::AuthorizeUpdated,
+            Some("auth-code"),
+        ),
+        ("unauthorized", EventKind::Unauthorized, None),
+    ];
+    for (info_type, kind, _) in events {
+        let calls = calls.clone();
+        server.on_matching(
+            move |message| message.get("InfoType") == Some(info_type),
+            move |message| {
+                assert_eq!(message.get("AuthorizerAppid"), Some("wx_authorizer"));
+                calls.lock().unwrap().push(kind);
+                Ok(CallbackReply::Continue)
+            },
+        );
+    }
+    server.on(|_| {
+        Ok(CallbackReply::Response(
+            crate::callback::CallbackResponse::ok("text/plain", "handled"),
+        ))
+    });
+
+    for (info_type, kind, authorization_code) in events {
+        let item = fixture
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["kind"] == info_type)
+            .unwrap();
+        let signature = item["signature"].as_str().unwrap();
         let query: CallbackQuery = serde_json::from_value(json!({
-            "msg_signature": item["signature"], "timestamp": "1700000000", "nonce": "fixture-nonce"
+            "msg_signature": signature, "timestamp": "1700000000", "nonce": "fixture-nonce"
         }))
         .unwrap();
         let body = format!(
@@ -214,36 +252,23 @@ fn dispatches_all_special_authorization_events() {
             item["ciphertext"].as_str().unwrap()
         );
         let event = app.handle_callback(&query, body.as_bytes()).unwrap();
-        let info_type = item["kind"].as_str().unwrap().to_owned();
-        let kind = match info_type.as_str() {
-            "authorized" => EventKind::Authorized,
-            "updateauthorized" => EventKind::AuthorizeUpdated,
-            "unauthorized" => EventKind::Unauthorized,
-            _ => unreachable!(),
-        };
         assert_eq!(event.kind(), kind);
         assert_eq!(event.authorizer_app_id(), Some("wx_authorizer"));
-        let mut server = app.server();
-        server.on_matching(
-            move |message| message.get("InfoType") == Some(info_type.as_str()),
-            |_| {
-                Ok(CallbackReply::Response(
-                    crate::callback::CallbackResponse::ok("text/plain", "handled"),
-                ))
-            },
-        );
+        assert_eq!(event.authorization_code(), authorization_code);
+
+        let request = http::Request::post(format!(
+            "/wechat/component?msg_signature={signature}&timestamp=1700000000&nonce=fixture-nonce"
+        ))
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(Full::new(Bytes::from(body)))
+        .unwrap();
+        let response = server.serve_http(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            server.serve(&query, body.as_bytes()).unwrap().body,
+            response.into_body().collect().await.unwrap().to_bytes(),
             "handled"
         );
-        assert_eq!(
-            event.authorization_code(),
-            if kind == EventKind::Unauthorized {
-                None
-            } else {
-                Some("auth-code")
-            }
-        );
+        assert_eq!(std::mem::take(&mut *calls.lock().unwrap()), [kind]);
         assert_eq!(app.verify_ticket().unwrap_err(), ApiError::MissingTicket);
     }
 }

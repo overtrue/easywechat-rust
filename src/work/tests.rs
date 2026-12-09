@@ -676,10 +676,13 @@ async fn encrypted_json_contact_callbacks_dispatch_only_matching_handlers() {
     assert_eq!(creations.load(Ordering::SeqCst), 0);
 }
 
-#[test]
-fn all_contact_change_filters_match_only_the_correct_change_type() {
+#[tokio::test]
+async fn http_dispatches_all_named_work_event_handlers() {
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
     let work = Work::from_token("corp", Arc::new(FixedToken::new("token").unwrap())).unwrap();
-    let server = work
+    let mut server = work
         .server(
             "callback-token",
             "jWmYm7qr5nMoAUwZRjGtBxmz3KA1tkAj3ykkR6q2B2C",
@@ -701,35 +704,81 @@ fn all_contact_change_filters_match_only_the_correct_change_type() {
         ("delete_party", WorkEvent::PartyDeleted),
         ("update_tag", WorkEvent::UserTagUpdated),
     ];
-    for (change, expected) in changes {
-        let plaintext =
-            serde_json::json!({"MsgType":"event","Event":"change_contact","ChangeType":change})
-                .to_string();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    for event in changes
+        .iter()
+        .map(|(_, event)| *event)
+        .chain([WorkEvent::ContactChanged, WorkEvent::BatchJobsFinished])
+    {
+        let calls = calls.clone();
+        server.on_event(event, move |message| {
+            assert_eq!(message.get("ToUserName"), Some("corp"));
+            calls.lock().unwrap().push(event);
+            Ok(CallbackReply::Continue)
+        });
+    }
+    let batches = Arc::new(AtomicUsize::new(0));
+    let batch_listener = batches.clone();
+    server
+        .callbacks_mut()
+        .on_event("batch_job_result", move |_| {
+            batch_listener.fetch_add(1, Ordering::Relaxed);
+            Ok(CallbackReply::Continue)
+        });
+
+    let cases = changes
+        .into_iter()
+        .map(|(change, kind)| {
+            (
+                "change_contact",
+                change,
+                vec![kind, WorkEvent::ContactChanged],
+            )
+        })
+        .chain([
+            (
+                "change_contact",
+                "future_type",
+                vec![WorkEvent::ContactChanged],
+            ),
+            (
+                "batch_job_result",
+                "update_user",
+                vec![WorkEvent::BatchJobsFinished],
+            ),
+            ("irrelevant_event", "update_user", Vec::new()),
+        ]);
+    for (event, change, expected) in cases {
+        let plaintext = serde_json::json!({
+            "ToUserName":"corp", "MsgType":"event", "Event":event, "ChangeType":change,
+        })
+        .to_string();
         let envelope = encryptor.encrypt_payload(&plaintext, "nonce", 123).unwrap();
-        let query: CallbackQuery = serde_json::from_value(serde_json::json!({"msg_signature":envelope.signature,"nonce":"nonce","timestamp":"123"})).unwrap();
-        let body = envelope.serialize(CallbackFormat::Json).unwrap();
-        let message = server.decode(&query, body.as_bytes()).unwrap();
-        assert!(expected.matches(&message));
-        assert!(WorkEvent::ContactChanged.matches(&message));
-        assert!(!WorkEvent::BatchJobsFinished.matches(&message));
+        let request = http::Request::post(format!(
+            "/wecom?msg_signature={}&timestamp=123&nonce=nonce",
+            envelope.signature
+        ))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .body(Full::new(Bytes::from(
+            envelope.serialize(CallbackFormat::Json).unwrap(),
+        )))
+        .unwrap();
+        let response = server.serve_http(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
-            changes
-                .iter()
-                .filter(|(_, event)| event.matches(&message))
-                .count(),
-            1
+            response.into_body().collect().await.unwrap().to_bytes(),
+            "SUCCESS"
+        );
+        assert_eq!(
+            std::mem::take(&mut *calls.lock().unwrap()),
+            expected,
+            "{event}/{change}"
+        );
+        assert_eq!(
+            batches.swap(0, Ordering::Relaxed),
+            usize::from(event == "batch_job_result")
         );
     }
-    let plaintext = r#"{"MsgType":"event","Event":"batch_job_result"}"#;
-    let envelope = encryptor.encrypt_payload(plaintext, "nonce", 123).unwrap();
-    let query: CallbackQuery = serde_json::from_value(
-        serde_json::json!({"msg_signature":envelope.signature,"nonce":"nonce","timestamp":"123"}),
-    )
-    .unwrap();
-    let body = envelope.serialize(CallbackFormat::Json).unwrap();
-    let message = server.decode(&query, body.as_bytes()).unwrap();
-    assert!(WorkEvent::BatchJobsFinished.matches(&message));
-    assert!(!WorkEvent::ContactChanged.matches(&message));
 }
 
 #[test]

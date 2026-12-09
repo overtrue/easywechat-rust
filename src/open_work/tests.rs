@@ -1172,14 +1172,32 @@ fn suite_callback_uses_suite_receiver_and_updates_shared_ticket_only_after_verif
     assert_eq!(message.get("AuthCode"), Some("auth-code-fixture"));
 }
 
-#[test]
-fn callback_challenge_uses_provider_receiver_not_suite_receiver() {
+#[tokio::test]
+async fn callback_challenge_uses_provider_receiver_not_suite_receiver() {
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
+    let request = |query: &CallbackQuery| {
+        let params = serde_urlencoded::to_string([
+            ("msg_signature", query.msg_signature.as_deref().unwrap()),
+            ("timestamp", query.timestamp.as_deref().unwrap()),
+            ("nonce", query.nonce.as_deref().unwrap()),
+            ("echostr", query.echostr.as_deref().unwrap()),
+        ])
+        .unwrap();
+        http::Request::get(format!("/wecom/suite?{params}"))
+            .body(Full::new(Bytes::new()))
+            .unwrap()
+    };
+
     // Exact published WeCom vector also exercised by upstream tests/Work/ServerTest.php.
     let query: CallbackQuery = serde_json::from_value(json!({"msg_signature":"5c45ff5e21c57e6ad56bac8758b79b1d9ac89fd3","timestamp":"1409659589","nonce":"263014780","echostr":"P9nAzCzyDtyTWESHep1vC5X9xho/qYX3Zpb4yKa9SKld1DsH3Iyt3tP3zNdtp+4RPcs8TgAE7OaBO+FZXvnaqQ=="})).unwrap();
     let server = callback_server(Arc::new(SuiteTicket::default()));
     assert_eq!(server.verify_url(&query).unwrap(), "1616140317555161061");
+    let response = server.serve_http(request(&query)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        server.serve(&query, &[]).unwrap().body,
+        response.into_body().collect().await.unwrap().to_bytes(),
         "1616140317555161061"
     );
     let fixture: Value = serde_json::from_str(include_str!("fixtures/callbacks.json")).unwrap();
@@ -1190,7 +1208,12 @@ fn callback_challenge_uses_provider_receiver_not_suite_receiver() {
         .find(|v| v["name"] == "suite_echo")
         .unwrap();
     let query = serde_json::from_value(json!({"msg_signature":vector["msg_signature"],"timestamp":fixture["timestamp"],"nonce":fixture["nonce"],"echostr":vector["encrypted"]})).unwrap();
-    assert!(server.verify_url(&query).is_err());
+    assert!(matches!(
+        server.serve_http(request(&query)).await,
+        Err(crate::webhook::WebhookError::Protocol(
+            OpenWorkCallbackError::Callback(crate::callback::CallbackError::ReceiverMismatch)
+        ))
+    ));
 }
 
 #[test]

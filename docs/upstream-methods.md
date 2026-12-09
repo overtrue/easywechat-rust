@@ -124,7 +124,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 - **W3:** `injected_tickets_are_scoped_and_survive_transport_and_token_changes`
 - **W4:** `oauth_redirect_variants_encode_parameters_and_require_agent`, `oauth_exchange_fetches_user_and_private_details`, `oauth_external_user_skips_detail_calls`, `oauth_callback_rejects_wrong_state_before_any_http_request`
 - **W5:** `settings_configure_callback_and_oauth_without_exposing_secrets`, `work_callback_verifies_upstream_url_fixture`, `upstream_encrypted_xml_message_and_strict_signature`
-- **W6:** `encrypted_json_contact_callbacks_dispatch_only_matching_handlers`, `all_contact_change_filters_match_only_the_correct_change_type`, `bot_json_accepts_empty_receiver_and_returns_encrypted_reply`
+- **W6:** `encrypted_json_contact_callbacks_dispatch_only_matching_handlers`, `http_dispatches_all_named_work_event_handlers`, `bot_json_accepts_empty_receiver_and_returns_encrypted_reply`
 
 | PHP method | Rust entry and behavior | Evidence |
 | --- | --- | --- |
@@ -164,17 +164,17 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `JsApiTicket::getAgentKey` | Agent ID partitions the internal cache or selects the injected provider. | W2, W3 |
 | `Server::__construct` | `Work::server` / `CallbackServer::work`; request supplied per call. | W5 |
 | `Server::serve` | `WorkServer::serve` / `serve_http`; encrypted challenge, uppercase `SUCCESS` on default ACK. | W5 (encrypted HTTP GET challenge), W6 (signed JSON over HTTP, verified dispatch and uppercase ACK) |
-| `Server::handleContactChanged` | `on_event(WorkEvent::ContactChanged, ...)`. | W6 (matcher) |
-| `Server::handleUserTagUpdated` | `on_event(WorkEvent::UserTagUpdated, ...)`. | W6 (matcher) |
-| `Server::handleUserCreated` | `on_event(WorkEvent::UserCreated, ...)`. | W6 (matcher) |
+| `Server::handleContactChanged` | `on_event(WorkEvent::ContactChanged, ...)`. | W6 (verified HTTP dispatch, including unknown change types) |
+| `Server::handleUserTagUpdated` | `on_event(WorkEvent::UserTagUpdated, ...)`. | W6 (verified HTTP dispatch) |
+| `Server::handleUserCreated` | `on_event(WorkEvent::UserCreated, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::handleUserUpdated` | `on_event(WorkEvent::UserUpdated, ...)`. | W6 (verified HTTP dispatch) |
-| `Server::handleUserDeleted` | `on_event(WorkEvent::UserDeleted, ...)`. | W6 (matcher) |
-| `Server::handlePartyCreated` | `on_event(WorkEvent::PartyCreated, ...)`. | W6 (matcher) |
-| `Server::handlePartyUpdated` | `on_event(WorkEvent::PartyUpdated, ...)`. | W6 (matcher) |
-| `Server::handlePartyDeleted` | `on_event(WorkEvent::PartyDeleted, ...)`. | W6 (matcher) |
-| `Server::handleBatchJobsFinished` | `on_event(WorkEvent::BatchJobsFinished, ...)`. | W6 (matcher) |
+| `Server::handleUserDeleted` | `on_event(WorkEvent::UserDeleted, ...)`. | W6 (verified HTTP dispatch) |
+| `Server::handlePartyCreated` | `on_event(WorkEvent::PartyCreated, ...)`. | W6 (verified HTTP dispatch) |
+| `Server::handlePartyUpdated` | `on_event(WorkEvent::PartyUpdated, ...)`. | W6 (verified HTTP dispatch) |
+| `Server::handlePartyDeleted` | `on_event(WorkEvent::PartyDeleted, ...)`. | W6 (verified HTTP dispatch) |
+| `Server::handleBatchJobsFinished` | `on_event(WorkEvent::BatchJobsFinished, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::addMessageListener` | `callbacks_mut().on_message`. | W6 (bot dispatch) |
-| `Server::addEventListener` | `callbacks_mut().on_event`. | [Callback tests](../src/callback/tests.rs) `work_bot_json_requires_empty_receiver_and_encrypts_stream_replies` |
+| `Server::addEventListener` | `callbacks_mut().on_event`. | W6 (generic `batch_job_result` listener over HTTP) |
 | `Server::getRequestMessage` | Keep the original request at the framework boundary; verified messages are exposed separately. | — |
 | `Server::getDecryptedMessage` | `WorkServer::decode`; exact receiver and authenticated fields only. | W5, W6 |
 | `Utils::__construct` | Utility methods belong to `Work`. | — |
@@ -236,7 +236,7 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `ComponentAccessToken::toQuery` | `OpenPlatform::client` injects `component_access_token`. | C2 |
 | `ComponentAccessToken::refresh` | `OpenPlatform::refresh_component_access_token`; reloads latest ticket. Custom providers own refresh policy. | C2 |
 | `Server::__construct`, `serve` | `OpenPlatform::server` or standalone `CallbackServer::new(...).encrypted_only()`, then `serve_http` or `serve`. Signed plaintext challenge, encrypted POST. | C1 (signed HTTP GET challenge and ticket POST) |
-| `Server::handleAuthorized`, `handleUnauthorized`, `handleAuthorizeUpdated` | `handle_callback` classifies exact `InfoType` values. Register `on_matching` when using the lower-level server. | C1 (classification and dispatch) |
+| `Server::handleAuthorized`, `handleUnauthorized`, `handleAuthorizeUpdated` | `handle_callback` classifies exact `InfoType` values. Register `on_matching` when using the lower-level server. | C1 (classification and HTTP dispatch to exactly the corresponding listener) |
 | `Server::withDefaultVerifyTicketHandler` | Built-in server handler persists verified tickets before running user handlers. Use a standalone server to own policy. | C1 (invalid signature does not persist; valid HTTP delivery persists before dispatch) |
 | `Server::handleVerifyTicketRefreshed` | `on_event("component_verify_ticket", ...)` or an exact `InfoType` predicate. | C1 |
 | `Server::getRequestMessage` | Keep original request bytes in the host; there is no public unverified envelope parser. | — |
@@ -297,7 +297,7 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `ProviderAccessToken::getKey`, `setKey` | Private cache; inject a provider for external key policies. | — |
 | `ProviderAccessToken::toQuery` | `OpenWork::provider_client` adds `provider_access_token`. | S1 |
 | `ProviderAccessToken::refresh` | `ProviderAccessToken::refresh` requests a new provider token even with a valid cached token, and replaces the cache on success. | S1 (explicit refresh and subsequent cache hit) |
-| `Server::__construct`, `serve` | `OpenWorkServer::new` / `serve_http` or `serve`; encrypted challenge/POST, success ACK or handler reply. | S5, S6, S7 |
+| `Server::__construct`, `serve` | `OpenWorkServer::new` / `serve_http` or `serve`; encrypted challenge/POST, success ACK or handler reply. | S5 (HTTP challenge requires the provider receiver), S6, S7 (dispatch) |
 | `Server::withDefaultSuiteTicketHandler` | Verified ticket updates are built into `OpenWorkServer::decode`; use an injected store. | S1 (HTTP delivery, 30-minute lifetime and token exchange), S5 (receiver checks and store failures) |
 | `Server::handleSuiteTicketRefreshed` | `on_event` or `on_event_reply` with `SuiteTicket`. | S5, S6 (dispatch) |
 | `Server::handleAuthCreated`, `handleAuthChanged`, `handleAuthCancelled` | `on_event[_reply]` with `AuthCreated`, `AuthChanged`, `AuthCancelled`, respectively. | S6 (`AuthCreated` dispatch), S7 (change and cancellation over HTTP) |
