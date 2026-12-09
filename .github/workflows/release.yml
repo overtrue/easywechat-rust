@@ -1,0 +1,54 @@
+name: Verify and publish crate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified source to crates.io
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: '1.100.1'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
+      - run: cargo +"$RUST_VERSION" fmt --all --check
+      - run: cargo +"$RUST_VERSION" clippy --all-targets --locked -- -D warnings
+      - run: cargo +"$RUST_VERSION" test --all-targets --locked
+      - run: cargo +"$RUST_VERSION" package --locked
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    concurrency:
+      group: crates-io-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUST_VERSION" --profile minimal
+      - name: Publish the exact revision verified by the previous job
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error::The CARGO_REGISTRY_TOKEN repository secret is not configured."
+            exit 1
+          fi
+          # Package verification ran on the same revision without access to this token.
+          cargo +"$RUST_VERSION" publish --locked --registry crates-io --no-verify

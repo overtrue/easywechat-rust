@@ -2,7 +2,11 @@
 name = "easywechat-rust"
 version = "0.1.0"
 edition = "2021"
-publish = false
+license = "MIT"
+repository = "https://github.com/overtrue/easywechat-rust"
+readme = "README.md"
+publish = ["crates-io"]
+include = ["src/**", "examples/**", "docs/upstream.md", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock"]
 description = "A Rust SDK scaffold inspired by EasyWeChat"
 
 [dependencies]

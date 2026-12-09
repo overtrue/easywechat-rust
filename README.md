@@ -33,3 +33,7 @@ not the credential.
 Token caching, the legacy token endpoint, a generic API client, webhooks,
 Mini Program, Work, Open Platform, and WeChat Pay. See
 [the migration map](docs/upstream.md) before adding API surface.
+
+## License
+
+[MIT](LICENSE).
