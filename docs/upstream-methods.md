@@ -430,7 +430,7 @@ in the product tables. PHP aliases are listed together with their target.
 | `InteractWithServerRequest::setRequestFromSymfonyRequest` | Convert at the framework boundary to `http::Request`; no Symfony adapter. | Webhook doctest |
 | `InteractWithHandlers::with`, `withHandler` | `CallbackServer::on` or product registration method. | [Callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |
 | `InteractWithHandlers::prepend`, `prependHandler` | Register the handler first when constructing the server. No prepend to an existing chain. | Same ordering test |
-| `InteractWithHandlers::getHandlers` | Keep a caller-owned registry when introspection is needed. | — |
+| `InteractWithHandlers::getHandlers` | Keep a caller-owned ordered registry and register its handlers on `CallbackServer::on`. | [`rebuilding_callback_chain_omits_the_selected_handler`](../src/callback/tests.rs) (the signed callback's dispatch order matches the retained registry in both the full and filtered chains) |
 | `InteractWithHandlers::createHandlerItem` | Pass a typed closure; PHP callable names and class instantiation are not part of the API. | — |
 | `InteractWithHandlers::without`, `withoutHandler` | Omit the handler when building the chain with `CallbackServer::on`; no removal by callable identity. | [Callback tests](../src/callback/tests.rs) `rebuilding_callback_chain_omits_the_selected_handler` (the same signed XML invokes all three handlers in the full chain and only the two retained handlers, in order, in the rebuilt chain) |
 | `InteractWithHandlers::indexOf` | No callable-identity lookup. | — |

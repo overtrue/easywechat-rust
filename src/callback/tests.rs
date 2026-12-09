@@ -486,29 +486,37 @@ fn rebuilding_callback_chain_omits_the_selected_handler() {
     .unwrap();
     let query = vector.query();
     let body = vector.xml();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let handlers = ["first", "optional", "last"].map(|name| {
+        let calls = Arc::clone(&calls);
+        let handler = move |message: &Message| {
+            assert_eq!(message.get("Content"), Some("hello"));
+            calls.lock().unwrap().push(name);
+            Ok(CallbackReply::Continue)
+        };
+        (name, handler)
+    });
 
     for (omitted, expected) in [
         (None, ["first", "optional", "last"].as_slice()),
         (Some("optional"), ["first", "last"].as_slice()),
     ] {
+        let registry: Vec<_> = handlers
+            .iter()
+            .filter(|(name, _)| Some(*name) != omitted)
+            .collect();
         let mut server = CallbackServer::new(config.clone(), CallbackFormat::Xml).encrypted_only();
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        for name in ["first", "optional", "last"] {
-            if omitted == Some(name) {
-                continue;
-            }
-            let calls = Arc::clone(&calls);
-            server.on(move |message| {
-                assert_eq!(message.get("Content"), Some("hello"));
-                calls.lock().unwrap().push(name);
-                Ok(CallbackReply::Continue)
-            });
+        for (_, handler) in &registry {
+            server.on(handler.clone());
         }
 
         let reply = server.serve(&query, body.as_bytes()).unwrap();
         assert_eq!(reply.status, 200);
         assert_eq!(reply.body, "success");
-        assert_eq!(calls.lock().unwrap().as_slice(), expected);
+        let registered_order: Vec<_> = registry.iter().map(|(name, _)| *name).collect();
+        let dispatched_order = std::mem::take(&mut *calls.lock().unwrap());
+        assert_eq!(registered_order, expected);
+        assert_eq!(dispatched_order, registered_order);
     }
 }
 
