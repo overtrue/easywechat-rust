@@ -1149,16 +1149,37 @@ fn callback_server(tickets: Arc<SuiteTicket>) -> OpenWorkServer {
     .unwrap()
 }
 
-#[test]
-fn suite_callback_uses_suite_receiver_and_updates_shared_ticket_only_after_verification() {
+#[tokio::test]
+async fn suite_callback_preserves_raw_request_and_stores_verified_ticket() {
+    use bytes::Bytes;
+    use http_body_util::Full;
+
     let tickets = Arc::new(SuiteTicket::default());
     let server = callback_server(tickets.clone());
-    let (query, body) = callback("suite_ticket");
-    let message = server.decode(&query, &body).unwrap();
+    let (fixture_query, body) = callback("suite_ticket");
+    let params = serde_urlencoded::to_string([
+        ("msg_signature", fixture_query.msg_signature.unwrap()),
+        ("timestamp", fixture_query.timestamp.unwrap()),
+        ("nonce", fixture_query.nonce.unwrap()),
+    ])
+    .unwrap();
+    let request = http::Request::post(format!("/wecom/suite?{params}"))
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(Full::new(Bytes::copy_from_slice(&body)))
+        .unwrap();
+    let request = crate::webhook::read_post(request).await.unwrap();
+    assert_eq!(request.body().as_ref(), body.as_slice());
+    assert_eq!(tickets.get().unwrap_err(), ApiError::MissingTicket);
+
+    let query = CallbackQuery::from_query_string(request.uri().query().unwrap()).unwrap();
+    let message = server.decode(&query, request.body()).unwrap();
+    assert!(message.is_encrypted());
     assert_eq!(
         OpenWorkEvent::from_message(&message),
         OpenWorkEvent::SuiteTicket
     );
+    assert_eq!(message.get("SuiteId"), Some("suite-fixture"));
+    assert_eq!(message.get("SuiteTicket"), Some("pushed-ticket-fixture"));
     assert_eq!(
         tickets.get().unwrap().expose_secret(),
         "pushed-ticket-fixture"
