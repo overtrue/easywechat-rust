@@ -506,15 +506,31 @@ fn parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes() {
     assert_eq!(message.get("Content"), Some(" a & <x>! "));
     assert_eq!(message.get("Empty"), Some(""));
     assert_eq!(message.value()["List"]["Item"], json!(["a", "b"]));
-    let message = server
-        .decode(
-            &plain_query(),
-            br#"{"MsgType":"event","Event":"order","Code":123,"Data":[false,null]}"#,
-        )
-        .unwrap();
+    let body =
+        br#"{"MsgType":"event","Event":"order","Code":123,"Data":[false,null],"Optional":null}"#;
+    let message = server.decode(&plain_query(), body).unwrap();
     assert_eq!(message.event(), Some("order"));
-    assert_eq!(message.value()["Code"], 123);
+    assert_eq!(message.value().get("Code"), Some(&json!(123)));
     assert_eq!(message.value()["Data"], json!([false, null]));
+    assert_eq!(message.value().get("Optional"), Some(&Value::Null));
+    assert_eq!(message.value().get("Missing"), None);
+
+    let original: Value = serde_json::from_slice(body).unwrap();
+    let serialized = serde_json::to_string(message.value()).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&serialized).unwrap(),
+        original
+    );
+
+    let mut attributes = message.value().as_object().unwrap().clone();
+    attributes.extend([("Code".into(), json!(456))]);
+    attributes.insert("Extra".into(), json!(true));
+    attributes.remove("Optional");
+    assert_eq!(
+        Value::Object(attributes),
+        json!({"MsgType":"event","Event":"order","Code":456,"Data":[false,null],"Extra":true})
+    );
+    assert_eq!(message.value(), &original);
 
     for body in [
         "<xml><Encrypt>a</Encrypt><Encrypt>b</Encrypt></xml>",

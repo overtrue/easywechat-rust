@@ -894,18 +894,24 @@ fn configuration_validates_credentials_without_debug_disclosure() {
         .is_err());
 }
 
-#[test]
-fn delegated_callback_receiver_can_differ_from_application_id() {
+#[tokio::test]
+async fn delegated_callback_receiver_can_differ_from_application_id() {
+    use bytes::Bytes;
+    use http_body_util::Full;
+
     use crate::callback::{CallbackConfig, CallbackError, CallbackQuery};
+
     const KEY: &str = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
     // Pinned upstream tests/Kernel/EncryptorTest.php, not a round-trip fixture.
     let body = include_bytes!("fixtures/callback.xml");
-    let mut query = CallbackQuery {
-        msg_signature: Some("4f3ad57b6989f09f4eb392acce4f9e93942ed890".into()),
-        nonce: Some("260774613".into()),
-        timestamp: Some("1458300676".into()),
-        ..Default::default()
-    };
+    let request = http::Request::post(
+        "/wechat/authorizer?msg_signature=4f3ad57b6989f09f4eb392acce4f9e93942ed890&nonce=260774613&timestamp=1458300676",
+    )
+    .body(Full::new(Bytes::from_static(body)))
+    .unwrap();
+    let request = crate::webhook::read_post(request).await.unwrap();
+    assert_eq!(request.body().as_ref(), body);
+    let mut query = CallbackQuery::from_query_string(request.uri().query().unwrap()).unwrap();
     let app = OfficialAccount::from_authorizer(
         "authorizer",
         Arc::new(FixedToken::new("api-token").unwrap()),
@@ -915,14 +921,10 @@ fn delegated_callback_receiver_can_differ_from_application_id() {
         CallbackConfig::new("pamtest", Some(KEY), "wxb11529c136998cb6").unwrap(),
         true,
     );
-    assert_eq!(
-        app.server()
-            .unwrap()
-            .decode(&query, body)
-            .unwrap()
-            .get("Content"),
-        Some("hello")
-    );
+    let server = app.server().unwrap();
+    let message = server.decode(&query, request.body()).unwrap();
+    assert!(message.is_encrypted());
+    assert_eq!(message.get("Content"), Some("hello"));
     let wrong = crate::mini_app::MiniApp::from_config(
         Config::new("authorizer", None)
             .unwrap()
@@ -933,12 +935,12 @@ fn delegated_callback_receiver_can_differ_from_application_id() {
     .server()
     .unwrap();
     assert_eq!(
-        wrong.decode(&query, body).unwrap_err(),
+        wrong.decode(&query, request.body()).unwrap_err(),
         CallbackError::ReceiverMismatch
     );
     query.msg_signature = None;
     assert_eq!(
-        app.server().unwrap().decode(&query, body).unwrap_err(),
+        server.decode(&query, request.body()).unwrap_err(),
         CallbackError::InvalidSignature
     );
 }

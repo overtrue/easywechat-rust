@@ -105,7 +105,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `Server::serve` | `CallbackServer::serve_http` / `serve`; the HTTP adapter requires GET for the challenge and POST for delivery. | O4 and `http_adapter_routes_only_get_to_the_challenge_and_bounds_posts` in [callback tests](../src/callback/tests.rs) |
 | `Server::addMessageListener` | `CallbackServer::on_message`. | [Callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |
 | `Server::addEventListener` | `CallbackServer::on_event`. | [Callback tests](../src/callback/tests.rs) `compatible_mode_uses_only_signed_inner_fields_and_never_falls_back` |
-| `Server::getRequestMessage` | Original request bytes are available through `webhook::read_post`; Rust exposes a `Message` only after verification. | O4 |
+| `Server::getRequestMessage` | `webhook::read_post` preserves the original request for `CallbackServer::decode`. | O4 (`delegated_callback_receiver_can_differ_from_application_id` checks byte-for-byte equality with the upstream signed XML and decodes it using its retained query) |
 | `Server::getDecryptedMessage` | `CallbackServer::decode`; encrypted messages contain only authenticated inner fields. | O4 |
 | `Utils::__construct` | Utility methods belong to `OfficialAccount`. | O6 |
 | `Utils::buildJsSdkConfig` | `OfficialAccount::js_sdk_config`, with a random nonce and system clock; `js_sdk_config_with_nonce` accepts explicit inputs. | O6 (generated nonce and timestamp, independently recomputed signature, and deterministic fixture) |
@@ -440,12 +440,12 @@ in the product tables. PHP aliases are listed together with their target.
 | `DecryptMessage::decryptMessage` | `CallbackServer::decode` validates signatures and decodes. `DecryptXmlMessage` / `DecryptJsonMessage` alias the same upstream method with a format-specific parser. | O4, [callback tests](../src/callback/tests.rs) `compatible_mode_uses_only_signed_inner_fields_and_never_falls_back` |
 | `RespondXmlMessage::transformToReply` | `CallbackServer::reply` with XML and `CallbackReply::Text` or `Structured`. | [Callback tests](../src/callback/tests.rs) `xml_replies_use_signed_xml_envelope_and_keep_plain_ack` |
 | `RespondJsonMessage::transformJsonToReply` | `CallbackServer::reply` with JSON. | [Callback tests](../src/callback/tests.rs) `work_bot_json_requires_empty_receiver_and_encrypts_stream_replies` |
-| `HasAttributes::__construct`, `merge` | Construct or merge `serde_json::Value` in application code. Authenticated `Message` is immutable. | — |
+| `HasAttributes::__construct`, `merge` | Construct or extend an application-owned `serde_json::Map` for object attributes. Authenticated `Message` is immutable. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` (extend a copy of the decoded attributes without changing the message) |
 | `HasAttributes::toArray`, `jsonSerialize` | `Message::value` borrows the parsed data; use Serde to convert to caller types. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` |
-| `HasAttributes::toJson` | `serde_json::to_string(message.value())`. | — |
-| `HasAttributes::has`, `offsetExists` | `message.value().get(key).is_some()`. | — |
-| `HasAttributes::__get`, `offsetGet` | `Message::get` for strings, or `Message::value().get` for any JSON value. | O4 |
-| `HasAttributes::__set`, `offsetSet`, `offsetUnset` | Mutation is on an application-owned copy of `Value`. | — |
+| `HasAttributes::toJson` | `serde_json::to_string(message.value())`. | Same callback test (serialized JSON decodes to the entire original attributes object) |
+| `HasAttributes::has`, `offsetExists` | `message.value().get(key).is_some()`. | Same callback test (a null field exists; an absent field does not) |
+| `HasAttributes::__get`, `offsetGet` | `Message::get` for strings, or `Message::value().get` for any JSON value. | O4 (string), same callback test (number and explicit null) |
+| `HasAttributes::__set`, `offsetSet`, `offsetUnset` | Insert/remove keys on an application-owned copy of the object. | Same callback test (insert and remove on the copy; original unchanged) |
 | `MockableHttpClient::createMockClient`, `mock` | Inject a fixture `Transport` through `with_transport`. | `MockTransport` in [client tests](../src/kernel/client.rs) |
 | `MockableHttpClient` anonymous wrapper `__construct`, `__call` | Test transport owns recorded requests; call the real typed client. | Same mock transport |
 | Mock wrapper `getRequestMethod`, `getRequestUrl`, `getRequestOptions` | Inspect sent `HttpRequest::{method,url,headers,body}` on the fixture. | [Client tests](../src/kernel/client.rs) `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token` |
@@ -542,8 +542,8 @@ distinguish an SDK entry from functionality owned by a Rust library or caller.
 | `Config::checkMissingKeys` | Validate known required fields at the applicable constructor or protocol boundary. | O1, M7, W5, P1 |
 | `Message::__construct` | Internal construction of verified `callback::Message`; use plain `Value` for application data. | O4 |
 | `Message::createFromRequest`, `createFromStringContent` | `serve_http` / `decode` for verified input; use Serde or an XML parser for unsigned application data. | O4, M6, W6 |
-| `Message::getOriginalContents` | Retain the original request with `webhook::read_post`; `Message` exposes decoded fields, not the wire bytes. | [Webhook adapter](../src/webhook.rs), P4 |
-| `Message::__toString` | Serialize `Message::value` explicitly. Debug is redacted. | — |
+| `Message::getOriginalContents` | Retain the original request with `webhook::read_post`; `Message` exposes decoded fields, not the wire bytes. | O4, W5, C1, S5 (raw XML bytes compared before verified decode) |
+| `Message::__toString` | Serialize `Message::value` explicitly. Debug is redacted. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` (explicit serialization) |
 | `Encryptor::__construct` | `callback::Encryptor::new` or `from_config`; exact receiver policy. | [Callback tests](../src/callback/tests.rs) `incoming_receiver_override_is_exact_and_does_not_change_reply_receiver` |
 | `Encryptor::getToken` | Keep the callback token in caller configuration if needed; no sensitive getter. | — |
 | `Encryptor::encrypt` | `callback::Encryptor::encrypt` chooses an explicit `CallbackFormat`. | [Callback tests](../src/callback/tests.rs) `xml_replies_use_signed_xml_envelope_and_keep_plain_ack` |
