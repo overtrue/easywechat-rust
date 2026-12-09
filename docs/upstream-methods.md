@@ -457,7 +457,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 
 - **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`
 - **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
-- **H3:** `multipart_upload_preserves_binary_data_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_file_and_token_via_http`
+- **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_file_and_token_via_http`
 - **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
 - **H6:** `generic_requests_send_the_selected_method_and_body_encoding`
@@ -485,7 +485,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `RequestWithPresets::with` | Explicit `RequestOptions::query`, `form`, `json` or `body`. | H1, M3 |
 | `RequestWithPresets::withFile` | `ApiClient::upload` with a streamed file/part or build a buffered `Multipart::file`. | H3 |
 | `RequestWithPresets::withFileContents` | Supply bytes to `Multipart::file`. | H3 |
-| `RequestWithPresets::withFiles` | Add multiple `Multipart::file` parts or build a streaming form. | H3 (single file plus other fields) |
+| `RequestWithPresets::withFiles` | Chain `Multipart::file` for each file and send the form with `RequestOptions::multipart`; use `UploadBody::Multipart` for streaming forms. | H3 (two binary file parts in one buffered request, with distinct field names, filenames, media types and exact bytes) |
 | `RequestWithPresets::mergeThenResetPrepends` | Request options are passed by value; client query presets remain immutable per call. | H1 |
 | `RequestWithPresets::handleMagicWithCall` | No PHP magic or `WithFooAs` keys; use explicit field names. | — |
 | `RequestUtil::mergeDefaultRetryOptions` | `RetryOptions { …, ..Default::default() }`. | H5 and [backoff tests](../src/kernel/retry.rs) |

@@ -1647,7 +1647,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn multipart_upload_preserves_binary_data_and_uses_the_declared_boundary() {
+    async fn multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary() {
         let transport = mock_with([Ok(HttpResponse::new(
             StatusCode::OK,
             r#"{"media_id":"demo"}"#,
@@ -1655,12 +1655,20 @@ mod tests {
         let client = ApiClient::new("https://api.weixin.qq.com")
             .unwrap()
             .with_transport(transport.clone());
-        let file = b"binary\x00\xff\r\ndata";
+        let image = b"binary\x00\xff\r\ndata";
+        let thumbnail = b"\x89PNG\r\n\x1a\n\x00\x80\r\n";
         let multipart = Multipart::new()
             .unwrap()
             .text("description", "demo")
             .unwrap()
-            .file("media", "demo.png", "image/png", file)
+            .file("media", "demo.png", "image/png", image)
+            .unwrap()
+            .file(
+                "thumb",
+                "preview.bin",
+                "application/octet-stream",
+                thumbnail,
+            )
             .unwrap();
         let response = client
             .execute(
@@ -1674,7 +1682,10 @@ mod tests {
             .unwrap();
         assert_eq!(response.json::<Value>().unwrap()["media_id"], "demo");
         let requests = transport.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
         let request = &requests[0];
+        assert_eq!(request.method, Method::POST);
+        assert_eq!(request.url.path(), "/cgi-bin/media/upload");
         let boundary = request.headers[CONTENT_TYPE]
             .to_str()
             .unwrap()
@@ -1683,7 +1694,9 @@ mod tests {
         let expected = [
             format!("--{boundary}\r\nContent-Disposition: form-data; name=\"description\"\r\n\r\ndemo\r\n").into_bytes(),
             format!("--{boundary}\r\nContent-Disposition: form-data; name=\"media\"; filename=\"demo.png\"\r\nContent-Type: image/png\r\n\r\n").into_bytes(),
-            file.to_vec(),
+            image.to_vec(),
+            format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"thumb\"; filename=\"preview.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes(),
+            thumbnail.to_vec(),
             format!("\r\n--{boundary}--\r\n").into_bytes(),
         ].concat();
         assert_eq!(request.body, expected);
