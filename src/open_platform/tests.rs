@@ -184,16 +184,17 @@ async fn server_persists_ticket_before_user_handlers() {
     use bytes::Bytes;
     use http_body_util::{BodyExt, Full};
 
-    let app = platform();
+    let tickets: Arc<dyn TicketStore> = Arc::new(MemoryTicketStore::default());
+    let app = platform().with_ticket_store(tickets.clone());
     let (query, body) = ticket_callback();
     let handled = Arc::new(AtomicUsize::new(0));
     let mut server = app.server();
     let handled_by_user = handled.clone();
-    let tickets = app.tickets.clone();
+    let handler_tickets = tickets.clone();
     let app_id = app.app_id().to_owned();
     server.on_event("component_verify_ticket", move |_| {
         assert_eq!(
-            tickets.get(&app_id).unwrap().as_deref(),
+            handler_tickets.get(&app_id).unwrap().as_deref(),
             Some("ticket-fixture-123")
         );
         handled_by_user.fetch_add(1, Ordering::Relaxed);
@@ -220,6 +221,7 @@ async fn server_persists_ticket_before_user_handlers() {
         crate::webhook::WebhookError::Protocol(CallbackError::InvalidSignature)
     );
     assert_eq!(app.verify_ticket().unwrap_err(), ApiError::MissingTicket);
+    assert_eq!(tickets.get(app.app_id()).unwrap(), None);
     assert_eq!(handled.load(Ordering::Relaxed), 0);
 
     let response = server
@@ -236,7 +238,9 @@ async fn server_persists_ticket_before_user_handlers() {
         "success"
     );
     assert_eq!(handled.load(Ordering::Relaxed), 1);
-    assert_eq!(app.verify_ticket().unwrap(), "ticket-fixture-123");
+    let stored_ticket = tickets.get(app.app_id()).unwrap().unwrap();
+    assert_eq!(stored_ticket, "ticket-fixture-123");
+    assert_eq!(app.verify_ticket().unwrap(), stored_ticket);
 }
 
 #[test]
