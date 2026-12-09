@@ -456,7 +456,7 @@ in the product tables. PHP aliases are listed together with their target.
 [Sources](https://github.com/w7corp/easywechat/tree/6.20.0/src/Kernel/HttpClient).
 Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 
-- **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`
+- **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`, `rebuilding_client_uses_new_transport_without_inheriting_presets`
 - **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `unchecked_responses_support_caller_defined_failure_judgment`, `buffered_response_can_be_decoded_without_changing_its_wire_text`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
 - **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `writes_streamed_download_to_file_without_changing_bytes`, `dropping_response_releases_the_unread_body`.
@@ -499,7 +499,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `ScopingHttpClient::__construct` | `ApiClient::new` / product transport builders. One HTTPS origin and path scope. | H1 |
 | `ScopingHttpClient::request` | `ApiClient::execute` or `Transport::send`; no redirect following by the default transport. | H1, H2 |
 | `ScopingHttpClient::stream` | `ApiClient::execute_stream`; use Rust futures for multiple requests. | H4 |
-| `ScopingHttpClient::reset` | Drop and recreate the client/transport when its state needs replacing. | — |
+| `ScopingHttpClient::reset` | Recreate `ApiClient` to reset client configuration and inject a new `Transport` to replace transport state. `ApiClient::new` alone reuses the default transport. Upstream delegates reset to its inner transport and retains the wrapper's defaults. | H1 ([`rebuilding_client_uses_new_transport_without_inheriting_presets`](../src/kernel/client.rs): after rebuilding, only the new transport receives the request, with its explicit query and no old preset) |
 | `ScopingHttpClient::setLogger` | Framework logging or a transport wrapper. | — |
 | `Response::__construct` | Custom transports construct `HttpResponse` / `StreamingResponse`; the client produces checked or unchecked `ApiResponse`. | H2, H4 |
 | `Response::throw`, `throwOnFailure` | `ApiClient::execute` / `ApiResponse::ensure_success`, returning `Result`. | H2, M5 |

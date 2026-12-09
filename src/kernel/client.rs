@@ -1565,6 +1565,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rebuilding_client_uses_new_transport_without_inheriting_presets() {
+        const ORIGIN: &str = "https://api.weixin.qq.com";
+        const PATH: &str = "/example";
+        let query = [("id", "42")];
+        let old_transport =
+            mock_with([Ok(HttpResponse::new(StatusCode::OK, r#"{"source":"old"}"#))]);
+        let old_client = ApiClient::new(ORIGIN)
+            .unwrap()
+            .with_transport(old_transport.clone())
+            .with_preset("lang", "zh_CN");
+        assert_eq!(
+            old_client.get::<Value>(PATH, &query).await.unwrap(),
+            json!({"source":"old"})
+        );
+        drop(old_client);
+
+        let new_transport =
+            mock_with([Ok(HttpResponse::new(StatusCode::OK, r#"{"source":"new"}"#))]);
+        let new_client = ApiClient::new(ORIGIN)
+            .unwrap()
+            .with_transport(new_transport.clone());
+        assert_eq!(
+            new_client.get::<Value>(PATH, &query).await.unwrap(),
+            json!({"source":"new"})
+        );
+
+        let old_requests = old_transport.requests.lock().unwrap();
+        assert_eq!(old_requests.len(), 1);
+        assert_eq!(
+            old_requests[0]
+                .url
+                .query_pairs()
+                .into_owned()
+                .collect::<BTreeMap<_, _>>(),
+            BTreeMap::from([("id".into(), "42".into()), ("lang".into(), "zh_CN".into())])
+        );
+        let new_requests = new_transport.requests.lock().unwrap();
+        assert_eq!(new_requests.len(), 1);
+        assert_eq!(new_requests[0].url.query(), Some("id=42"));
+    }
+
+    #[tokio::test]
     async fn transport_errors_and_non_token_api_errors_do_not_replay_requests() {
         let transport = mock_with([
             Err(ApiError::Transport),
