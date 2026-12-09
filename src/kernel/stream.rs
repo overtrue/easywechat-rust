@@ -179,3 +179,35 @@ impl From<HttpResponse> for StreamingResponse {
         Self::new(streamed)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use futures_util::{stream, StreamExt};
+    use http_body_util::StreamBody;
+    use tokio::sync::oneshot;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn dropping_response_releases_the_unread_body() {
+        let (body_alive, mut body_dropped) = oneshot::channel::<()>();
+        let first = stream::iter([Ok(Frame::data(Bytes::from_static(b"first")))]);
+        let rest = stream::once(async move {
+            drop(body_alive);
+            Ok(Frame::data(Bytes::from_static(b"rest")))
+        });
+        let mut response =
+            StreamingResponse::new(Response::new(StreamBody::new(first.chain(rest))));
+
+        assert_eq!(response.next_chunk().await.unwrap().unwrap(), "first");
+        assert_eq!(
+            body_dropped.try_recv(),
+            Err(oneshot::error::TryRecvError::Empty)
+        );
+        drop(response);
+        assert_eq!(
+            body_dropped.try_recv(),
+            Err(oneshot::error::TryRecvError::Closed)
+        );
+    }
+}

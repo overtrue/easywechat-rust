@@ -1342,6 +1342,7 @@ mod tests {
 
     #[tokio::test]
     async fn default_http_transport_yields_download_chunks_before_eof() {
+        use http::header::USER_AGENT;
         use tokio::{
             io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
             net::TcpListener,
@@ -1356,13 +1357,20 @@ mod tests {
             let (stream, _) = listener.accept().await.unwrap();
             let mut stream = BufReader::new(stream);
             let mut line = String::new();
+            let mut user_agent = None;
             loop {
                 line.clear();
                 assert_ne!(stream.read_line(&mut line).await.unwrap(), 0);
                 if line == "\r\n" {
                     break;
                 }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case(USER_AGENT.as_str()) {
+                        assert!(user_agent.replace(value.trim().to_owned()).is_none());
+                    }
+                }
             }
+            assert_eq!(user_agent.as_deref(), Some("fixture-client/1.0"));
             stream
                 .get_mut()
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nABC")
@@ -1383,7 +1391,12 @@ mod tests {
                 reject_error_field: false,
             };
             let mut response = client
-                .execute_stream(Method::GET, "download", RequestOptions::default())
+                .execute_stream(
+                    Method::GET,
+                    "download",
+                    RequestOptions::default()
+                        .header(USER_AGENT, HeaderValue::from_static("fixture-client/1.0")),
+                )
                 .await
                 .unwrap();
             let mut received = Vec::new();
@@ -1640,11 +1653,76 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.bytes(), b"\x00\xff");
+        assert_eq!(response.text(), Err(ApiError::InvalidResponse));
         assert_eq!(
             response.data_url().unwrap(),
             "data:application/octet-stream;base64,AP8="
         );
         assert_eq!(transport.requests.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn buffered_response_can_be_decoded_without_changing_its_wire_text() {
+        const JSON: &str = "{\n  \"label\": \"微信\", \"optional\": null\n}\n";
+        const XML: &str = "<xml><label>微信 &amp; WeChat</label></xml>";
+
+        #[derive(Deserialize, Serialize)]
+        struct Record {
+            label: String,
+        }
+
+        let response = |body, content_type| {
+            let mut raw = HttpResponse::new(StatusCode::OK, body);
+            raw.headers
+                .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+            Ok(raw)
+        };
+        let client = ApiClient::new("https://api.weixin.qq.com")
+            .unwrap()
+            .with_transport(mock_with([
+                response(JSON, "application/json; charset=utf-8"),
+                response(XML, "text/xml; charset=utf-8"),
+            ]));
+
+        let json_response = client
+            .execute(Method::GET, "/json", RequestOptions::default())
+            .await
+            .unwrap();
+        let media_type: mime::Mime = json_response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(media_type.essence_str(), "application/json");
+        assert_eq!(json_response.text().unwrap(), JSON);
+        let mut decoded: Value = json_response.json().unwrap();
+        assert_eq!(decoded.get("optional"), Some(&Value::Null));
+        assert_eq!(decoded.get("missing"), None);
+        assert_eq!(
+            serde_json::to_string(&decoded).unwrap(),
+            r#"{"label":"微信","optional":null}"#
+        );
+        decoded["label"] = json!("local edit");
+        decoded.as_object_mut().unwrap().remove("optional");
+        assert_eq!(decoded, json!({"label": "local edit"}));
+        assert_eq!(json_response.text().unwrap(), JSON);
+
+        let xml_response = client
+            .execute(Method::GET, "/xml", RequestOptions::default())
+            .await
+            .unwrap();
+        let media_type: mime::Mime = xml_response.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(media_type.essence_str(), "text/xml");
+        assert_eq!(xml_response.text().unwrap(), XML);
+        let decoded: Record = xml_response.xml().unwrap();
+        assert_eq!(
+            serde_json::to_string(&decoded).unwrap(),
+            r#"{"label":"微信 & WeChat"}"#
+        );
     }
 
     #[tokio::test]
@@ -1658,7 +1736,7 @@ mod tests {
         let client = ApiClient::new("https://api.weixin.qq.com")
             .unwrap()
             .with_transport(mock_with([Ok(raw)]));
-        let response = client
+        let mut response = client
             .execute_unchecked(Method::GET, "/example", RequestOptions::default())
             .await
             .unwrap()
@@ -1667,11 +1745,26 @@ mod tests {
         assert_eq!(
             response
                 .headers()
-                .get_all(header)
+                .get_all(&header)
                 .iter()
                 .collect::<Vec<_>>(),
             ["first", "second"]
         );
+        *response.version_mut() = http::Version::HTTP_2;
+        assert_eq!(response.version(), http::Version::HTTP_2);
+        *response.status_mut() = StatusCode::GONE;
+        assert_eq!(response.status(), StatusCode::GONE);
+        assert_eq!(response.status().canonical_reason(), Some("Gone"));
+        response
+            .headers_mut()
+            .insert(&header, HeaderValue::from_static("replacement"));
+        assert_eq!(response.headers().get_all(&header).iter().count(), 1);
+        response
+            .headers_mut()
+            .append(&header, HeaderValue::from_static("additional"));
+        assert_eq!(response.headers().get_all(&header).iter().count(), 2);
+        response.headers_mut().remove(&header);
+        assert!(!response.headers().contains_key(&header));
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),
             b"\x00\xff".as_slice()

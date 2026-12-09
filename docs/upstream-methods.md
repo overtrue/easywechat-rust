@@ -457,9 +457,9 @@ in the product tables. PHP aliases are listed together with their target.
 Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 
 - **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`
-- **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
+- **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `buffered_response_can_be_decoded_without_changing_its_wire_text`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
-- **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`
+- **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `dropping_response_releases_the_unread_body`.
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
 - **H6:** `generic_requests_send_the_selected_method_and_body_encoding`
 
@@ -506,23 +506,23 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::quietly` | `ApiClient::execute_unchecked` / `execute_stream_unchecked`. | H2, M5 |
 | `Response::judgeFailureUsing` | Inspect an unchecked result and apply caller policy. No mutable callback on a response. | H2 (raw body) |
 | `Response::isSuccessful`, `isFailed` | `ApiResponse::ensure_success().is_ok()` / `.is_err()`. Rust requires 2xx and checks applicable protocol error envelopes. | H2, M5 |
-| `Response::toArray` | `ApiResponse::json::<Value>()` or `xml::<T>()`, chosen explicitly by the caller. | M3 (JSON) |
-| `Response::toJson`, `__toString` | Use Serde to reserialize decoded values, or `text` for the original UTF-8. No implicit body conversion. | — |
+| `Response::toArray` | `ApiResponse::json::<Value>()` or `xml::<T>()`, chosen explicitly by the caller. | H2 (both formats decoded from fixture responses) |
+| `Response::toJson`, `__toString` | Use Serde to reserialize decoded values, or `text` for the original UTF-8. No implicit body conversion. | H2 (JSON and XML reserialize as JSON; `text` preserves original whitespace and Unicode and rejects binary data that is not UTF-8) |
 | `Response::toStream` | `execute_stream[_unchecked]` then `into_http` or `next_chunk`. | H4 |
 | `Response::toDataUrl` | `ApiResponse::data_url`; assumes `application/octet-stream` when content type is absent. | H2 |
 | `Response::toPsrResponse` | `ApiResponse::into_http`, `HttpResponse::into_http`, or `StreamingResponse::into_http`. | H2, H4 |
-| `Response::saveAs` | `StreamingResponse::write_to` with a caller-opened file or `tokio::fs::write` with `ApiResponse::bytes`. | [Streaming tests](../src/kernel/stream.rs), [Pay bill write](../src/pay/tests.rs) `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest` |
-| `Response::offsetExists`, `offsetGet` | Decode to a `Value`, then use `get`. | H2, M3 |
-| `Response::offsetSet`, `offsetUnset` | `ApiResponse` is immutable; update a separate decoded value. | — |
+| `Response::saveAs` | `StreamingResponse::write_to` with a caller-opened file or `tokio::fs::write` with `ApiResponse::bytes`. | H4 (`write_to` after the initial chunk), [Pay bill write](../src/pay/tests.rs) `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest` |
+| `Response::offsetExists`, `offsetGet` | Decode to a `Value`, then use `get`. | H2 (explicit null versus missing) |
+| `Response::offsetSet`, `offsetUnset` | `ApiResponse` is immutable; update a separate decoded value. | H2 (replace and remove fields in the decoded JSON without changing the response) |
 | `Response::__call` | No dynamic proxy to the transport response. | — |
 | `Response::getStatusCode` | `ApiResponse::status` / `StreamingResponse::status`. | H2, H4 |
 | `Response::getHeaders` | `ApiResponse::headers` / `StreamingResponse::headers`. | H2, H4 |
 | `Response::getContent` | `ApiResponse::bytes`, `into_bytes` or `text`. | H2 |
-| `Response::cancel` | Drop the pending future or streaming response. Buffered results have already been read. | H4 (incremental reading) |
+| `Response::cancel` | Drop the pending future or streaming response. Buffered results have already been read. | H4 (dropping the streaming response releases its unread body after the first chunk) |
 | `Response::getInfo` | Transport-specific metrics are available only from caller-owned transport instrumentation. | — |
 | `Response::hasHeader`, `getHeader` | `HeaderMap::contains_key` / `get_all`. | H2 |
 | `Response::getHeaderLine` | Read header values and combine only when that header allows combination. No implicit comma joining. | H2 (separate values retained) |
-| `Response::is` | Match the `Content-Type` header in application code; use explicit `json`/`xml` decoding. | — |
+| `Response::is` | Match the `Content-Type` header in application code; use explicit `json`/`xml` decoding. | H2 (parse parameterized JSON and XML media types from the response headers) |
 
 ## Other Kernel classes
 
@@ -556,19 +556,19 @@ distinguish an SDK entry from functionality owned by a Rust library or caller.
 | `File::from` | Open a file and add it as a streaming multipart part, or pass its bytes to `Multipart::file`. | H3, P6 |
 | `File::fromContents`, `withContents` | `Multipart::file` or a `reqwest::multipart::Part` from bytes. No mutable file wrapper. | H3 |
 | `ServerResponse::__construct`, `make` | `http::Response::new` or SDK response `.into_http()`. | H2, Webhook doctest |
-| `ServerResponse::getProtocolVersion`, `withProtocolVersion` | `http::Response::version` / `version_mut`; SDK buffered responses preserve status/headers/body. | — |
+| `ServerResponse::getProtocolVersion`, `withProtocolVersion` | `http::Response::version` / `version_mut`; SDK buffered responses preserve status/headers/body, not the origin's protocol version. | H2 (set and read HTTP/2 on the converted framework response) |
 | `ServerResponse::getHeaders`, `hasHeader`, `getHeader`, `getHeaderLine` | `http::Response::headers`, `HeaderMap::contains_key`, `get_all`, explicit joining. | H2 |
-| `ServerResponse::withHeader`, `withAddedHeader`, `withoutHeader` | `headers_mut().insert`, `append`, `remove`. | — |
+| `ServerResponse::withHeader`, `withAddedHeader`, `withoutHeader` | `headers_mut().insert`, `append`, `remove`. | H2 (replace repeated values, append another, then remove the header) |
 | `ServerResponse::getBody`, `withBody` | `body()`, `body_mut()` or `map`. | H2, P4 |
 | `ServerResponse::getStatusCode`, `withStatus` | `status()` / `status_mut()`. | H2 |
-| `ServerResponse::getReasonPhrase` | `StatusCode::canonical_reason`; HTTP version and transport determine wire representation. | — |
+| `ServerResponse::getReasonPhrase` | `StatusCode::canonical_reason`; HTTP version and transport determine wire representation. | H2 (read the canonical phrase after updating the framework response status) |
 | `ServerResponse::send`, `sendHeaders`, `sendContent`, `closeOutputBuffers` | Return an `http::Response` to the host server; no PHP process-output control. | Webhook doctest |
 | `ServerResponse::__toString` | No default raw HTTP serialization; inspect header/body values separately. | — |
 | `Support\Arr::get`, `exists`, `has` | Typed fields, `HashMap::get`/`contains_key`, or `Value::pointer` for nested data. | — |
 | `Support\Arr::set`, `dot` | Manipulate caller-owned Rust values; no PHP dot-flattening API. | — |
 | `Support\Str::random` | SDK nonces use the OS random source. Generic random strings belong to the caller. | W2, P5 |
 | `Support\Str::snakeCase` | Configure Serde renames explicitly; no generic casing function. | — |
-| `Support\UserAgent::create` | Use `RequestOptions::header` or the transport to select a user agent. No PHP/Symfony runtime user-agent format. | — |
+| `Support\UserAgent::create` | Use `RequestOptions::header` or the transport to select a user agent. No PHP/Symfony runtime user-agent format. | H4 (loopback peer checks the exact caller-supplied `User-Agent`) |
 | `Support\MessageParser::parse`, `Support\Xml::parse` | Verified callback decode or typed `ApiResponse::xml`; generic XML/JSON parsing belongs to the caller. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` |
 | `Support\Xml::build` | `RequestOptions::xml` or protocol-specific reply/signing methods. | P3, [callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |
 | `Support\PrivateKey::__construct`, `getKey`, `getPassphrase`, `__toString` | Use an application-owned key object; `Merchant` accepts supported PEM input and does not expose private material or accept a passphrase. | P1 |
