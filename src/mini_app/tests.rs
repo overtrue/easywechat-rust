@@ -372,31 +372,61 @@ async fn session_and_phone_errors_are_strict_and_do_not_leak_upstream_data() {
     assert_eq!(transport.requests().len(), 5);
 }
 
-#[test]
-fn miniapp_callbacks_share_strict_verification_and_json_support() {
-    use crate::callback::{sorted_sha1, CallbackError, CallbackFormat, CallbackQuery};
+#[tokio::test]
+async fn miniapp_dispatches_signed_json_events_over_http() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
+    use crate::{
+        callback::{sorted_sha1, CallbackError, CallbackFormat, CallbackReply},
+        webhook::WebhookError,
+    };
+
     let config = Config::new("app", None)
         .unwrap()
         .with_callback("token", None)
         .unwrap();
     let app = MiniApp::from_config(config).unwrap();
-    let server = app.server_with_format(CallbackFormat::Json).unwrap();
+    let mut server = app.server_with_format(CallbackFormat::Json).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_calls = calls.clone();
+    server.on_event("user_enter_tempsession", move |message| {
+        assert_eq!(message.format(), CallbackFormat::Json);
+        assert_eq!(message.get("Event"), Some("user_enter_tempsession"));
+        assert_eq!(message.get("FromUserName"), Some("sender"));
+        handler_calls.fetch_add(1, Ordering::Relaxed);
+        Ok(CallbackReply::Continue)
+    });
+
     let body = br#"{"ToUserName":"account","FromUserName":"sender","MsgType":"event","Event":"user_enter_tempsession"}"#;
-    assert_eq!(
-        server.decode(&CallbackQuery::default(), body).unwrap_err(),
-        CallbackError::InvalidSignature
-    );
-    let query = CallbackQuery {
-        signature: Some(sorted_sha1(&["token", "1601234567", "nonce"])),
-        timestamp: Some("1601234567".into()),
-        nonce: Some("nonce".into()),
-        ..Default::default()
+    let post = |query: &str| {
+        http::Request::post(format!("/miniapp/callback?{query}"))
+            .header(http::header::CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from_static(body)))
+            .unwrap()
     };
+    let query = "timestamp=1601234567&nonce=nonce";
     assert_eq!(
-        server.decode(&query, body).unwrap().get("Event"),
-        Some("user_enter_tempsession")
+        server.serve_http(post(query)).await.unwrap_err(),
+        WebhookError::Protocol(CallbackError::InvalidSignature)
     );
-    assert_eq!(server.serve(&query, body).unwrap().body, "success");
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+
+    let signature = sorted_sha1(&["token", "1601234567", "nonce"]);
+    let response = server
+        .serve_http(post(&format!("{query}&signature={signature}")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    assert_eq!(
+        response.headers()[http::header::CONTENT_TYPE],
+        "text/plain; charset=utf-8"
+    );
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body.as_ref(), b"success");
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]
