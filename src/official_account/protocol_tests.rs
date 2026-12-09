@@ -116,11 +116,13 @@ pub(crate) fn query(request: &HttpRequest) -> BTreeMap<String, String> {
 }
 
 #[tokio::test]
-async fn standalone_stable_token_provider_fetches_and_caches_with_supplied_credentials() {
+async fn standalone_stable_token_provider_caches_and_refreshes_without_forcing_rotation() {
     const SECRET: &str = r#"fixture-secret+\""#;
 
-    let transport =
-        FixtureTransport::new(&[r#"{"access_token":"standalone-stable","expires_in":7200}"#]);
+    let transport = FixtureTransport::new(&[
+        r#"{"access_token":"standalone-stable","expires_in":7200}"#,
+        r#"{"access_token":"refreshed-stable","expires_in":7200}"#,
+    ]);
     let provider = AccessTokenProvider::new("standalone-app", SECRET, TokenMode::Stable)
         .unwrap()
         .with_transport(transport.clone());
@@ -133,27 +135,40 @@ async fn standalone_stable_token_provider_fetches_and_caches_with_supplied_crede
         );
     }
 
+    assert_eq!(transport.requests().len(), 1);
+    assert_eq!(
+        provider.refresh().await.unwrap().expose_secret(),
+        "refreshed-stable"
+    );
+    assert_eq!(transport.requests().len(), 2);
+    assert_eq!(
+        provider.token().await.unwrap().expose_secret(),
+        "refreshed-stable"
+    );
+
     let requests = transport.requests();
-    assert_eq!(requests.len(), 1);
-    let request = &requests[0];
-    assert_eq!(request.method, Method::POST);
-    assert_eq!(
-        request.url.as_str(),
-        "https://api.weixin.qq.com/cgi-bin/stable_token"
-    );
-    assert_eq!(
-        request.headers[reqwest::header::CONTENT_TYPE],
-        "application/json"
-    );
-    assert_eq!(
-        serde_json::from_slice::<Value>(&request.body).unwrap(),
-        json!({
-            "appid": "standalone-app",
-            "secret": SECRET,
-            "grant_type": "client_credential",
-            "force_refresh": false,
-        })
-    );
+    assert_eq!(requests.len(), 2);
+    let expected_body = json!({
+        "appid": "standalone-app",
+        "secret": SECRET,
+        "grant_type": "client_credential",
+        "force_refresh": false,
+    });
+    for request in requests.iter() {
+        assert_eq!(request.method, Method::POST);
+        assert_eq!(
+            request.url.as_str(),
+            "https://api.weixin.qq.com/cgi-bin/stable_token"
+        );
+        assert_eq!(
+            request.headers[reqwest::header::CONTENT_TYPE],
+            "application/json"
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&request.body).unwrap(),
+            expected_body
+        );
+    }
 }
 
 #[tokio::test]
