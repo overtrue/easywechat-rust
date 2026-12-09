@@ -196,7 +196,7 @@ Socialite releases use POST there. W4 checks the Rust wire behavior offline.
 
 Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 
-- **C1:** `decrypts_signed_ticket_only_and_rejects_tampering`, `server_persists_ticket_before_user_handlers`, `json_platform_server_only_persists_tickets_with_the_ticket_info_type`, `dispatches_all_special_authorization_events`, `url_challenge_requires_a_valid_plain_signature`
+- **C1:** `preserves_raw_ticket_request_and_decrypts_only_after_verification`, `server_persists_ticket_before_user_handlers`, `json_platform_server_only_persists_tickets_with_the_ticket_info_type`, `dispatches_all_special_authorization_events`, `url_challenge_requires_a_valid_plain_signature`
 - **C2:** `uses_ticket_to_get_component_token_then_exchanges_authorization`, `rejected_component_token_replays_once_with_a_fresh_token`, `forced_component_refresh_uses_latest_ticket_for_existing_clients`, `generic_component_client_preserves_endpoint_access`
 - **C3:** `refreshes_rotated_authorizer_credentials_and_reuses_cached_provider`, `explicit_authorizer_refresh_returns_the_full_response_after_caching`, `new_authorization_replaces_stale_refresh_credential`, `in_flight_rotation_cannot_overwrite_reauthorization_in_a_shared_store`
 - **C4:** `create_pre_authorization_url_fetches_code_with_component_token_and_preserves_redirect`, `preauthorization_and_oauth_use_distinct_urls_and_token_sources`, `rejects_wechat_errors_incomplete_tokens_and_wrong_oauth_user`, `rejects_invalid_redirects_and_redacts_secrets`
@@ -239,7 +239,7 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `Server::handleAuthorized`, `handleUnauthorized`, `handleAuthorizeUpdated` | `handle_callback` classifies exact `InfoType` values. Register `on_matching` when using the lower-level server. | C1 (classification and HTTP dispatch to exactly the corresponding listener) |
 | `Server::withDefaultVerifyTicketHandler` | Built-in server handler persists verified tickets before running user handlers. Use a standalone server to own policy. | C1 (invalid signature does not persist; valid HTTP delivery persists before dispatch) |
 | `Server::handleVerifyTicketRefreshed` | `on_event("component_verify_ticket", ...)` or an exact `InfoType` predicate. | C1 |
-| `Server::getRequestMessage` | Keep original request bytes in the host; there is no public unverified envelope parser. | — |
+| `Server::getRequestMessage` | `webhook::read_post` preserves raw request bytes for `OpenPlatform::handle_callback`. | C1 (byte-for-byte equality with the signed XML fixture, then signature verification, decryption and ticket storage using the retained query and body) |
 | `Server::getDecryptedMessage` | `CallbackServer::decode`; authenticated inner fields only. `handle_callback` also validates typed event fields. | C1 |
 | `VerifyTicket::__construct`, `getKey`, `setKey` | `MemoryTicketStore::default` or caller store; keyed by component ID with no PHP cache-key format. | C2 (store operations) |
 | `VerifyTicket::setTicket`, `getTicket` | `TicketStore::set` / `get`; `OpenPlatform::verify_ticket` requires an existing ticket. | C1, C2 |

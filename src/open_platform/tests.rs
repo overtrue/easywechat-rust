@@ -78,16 +78,33 @@ fn assert_request(
     }
 }
 
-#[test]
-fn decrypts_signed_ticket_only_and_rejects_tampering() {
+#[tokio::test]
+async fn preserves_raw_ticket_request_and_decrypts_only_after_verification() {
+    use bytes::Bytes;
+    use http_body_util::Full;
+
     let app = platform();
-    let (mut query, body) = ticket_callback();
+    let (fixture_query, body) = ticket_callback();
+    let params = serde_urlencoded::to_string([
+        ("msg_signature", fixture_query.msg_signature.unwrap()),
+        ("timestamp", fixture_query.timestamp.unwrap()),
+        ("nonce", fixture_query.nonce.unwrap()),
+    ])
+    .unwrap();
+    let request = http::Request::post(format!("/wechat/component?{params}"))
+        .header(http::header::CONTENT_TYPE, "application/xml")
+        .body(Full::new(Bytes::copy_from_slice(&body)))
+        .unwrap();
+    let request = crate::webhook::read_post(request).await.unwrap();
+    assert_eq!(request.body().as_ref(), body.as_slice());
+
+    let query = CallbackQuery::from_query_string(request.uri().query().unwrap()).unwrap();
     assert_eq!(app.verify_ticket().unwrap_err(), ApiError::MissingTicket);
-    query.msg_signature = Some("bad-signature".to_owned());
-    assert!(app.handle_callback(&query, &body).is_err());
+    let mut bad_query = query.clone();
+    bad_query.msg_signature = Some("bad-signature".to_owned());
+    assert!(app.handle_callback(&bad_query, request.body()).is_err());
     assert_eq!(app.verify_ticket().unwrap_err(), ApiError::MissingTicket);
-    query.msg_signature = Some("8b19ec703d9a3227bcdb1db829f95c947bdfa174".to_owned());
-    let event = app.handle_callback(&query, &body).unwrap();
+    let event = app.handle_callback(&query, request.body()).unwrap();
     assert_eq!(event.kind(), EventKind::VerifyTicket);
     assert_eq!(app.verify_ticket().unwrap(), "ticket-fixture-123");
     assert!(!format!("{app:?} {event:?}").contains("ticket-fixture-123"));
@@ -99,7 +116,7 @@ fn decrypts_signed_ticket_only_and_rejects_tampering() {
         "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG",
     )
     .unwrap();
-    assert!(other.handle_callback(&query, &body).is_err());
+    assert!(other.handle_callback(&query, request.body()).is_err());
     assert_eq!(other.verify_ticket().unwrap_err(), ApiError::MissingTicket);
     assert!(app
         .handle_callback(
