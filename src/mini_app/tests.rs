@@ -398,3 +398,68 @@ fn miniapp_callbacks_share_strict_verification_and_json_support() {
     );
     assert_eq!(server.serve(&query, body).unwrap().body, "success");
 }
+
+#[tokio::test]
+async fn miniapp_callback_override_accepts_the_component_receiver_over_http() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use bytes::Bytes;
+    use http_body_util::{BodyExt, Full};
+
+    use crate::{
+        callback::{sorted_sha1, CallbackConfig, CallbackError, CallbackReply},
+        webhook::WebhookError,
+    };
+
+    const TOKEN: &str = "pamtest";
+    const AES_KEY: &str = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+    const COMPONENT_ID: &str = "wxb11529c136998cb6";
+    // Fixed signed XML from the upstream Kernel Encryptor tests.
+    let encrypted = include_bytes!("../official_account/fixtures/callback.xml");
+    let app = MiniApp::from_authorizer(APP_ID, Arc::new(FixedToken::new("api-token").unwrap()))
+        .unwrap()
+        .with_callback_config(
+            CallbackConfig::new(TOKEN, Some(AES_KEY), COMPONENT_ID).unwrap(),
+            true,
+        );
+    assert_eq!(app.app_id(), APP_ID);
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_calls = calls.clone();
+    let mut server = app.server().unwrap();
+    server.on_message("text", move |message| {
+        assert!(message.is_encrypted());
+        assert_eq!(message.get("Content"), Some("hello"));
+        handler_calls.fetch_add(1, Ordering::Relaxed);
+        Ok(CallbackReply::Continue)
+    });
+    let post = |query: &str, body: &'static [u8]| {
+        http::Request::post(format!("/miniapp/callback?{query}"))
+            .header(http::header::CONTENT_TYPE, "application/xml")
+            .body(Full::new(Bytes::from_static(body)))
+            .unwrap()
+    };
+
+    let plaintext = b"<xml><MsgType>text</MsgType><Content>hello</Content></xml>";
+    let signature = sorted_sha1(&[TOKEN, "1458300676", "260774613"]);
+    let plain_query = format!("signature={signature}&timestamp=1458300676&nonce=260774613");
+    assert_eq!(
+        server
+            .serve_http(post(&plain_query, plaintext))
+            .await
+            .unwrap_err(),
+        WebhookError::Protocol(CallbackError::EncryptionRequired)
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+
+    let signed_query =
+        "msg_signature=4f3ad57b6989f09f4eb392acce4f9e93942ed890&timestamp=1458300676&nonce=260774613";
+    let response = server
+        .serve_http(post(signed_query, encrypted))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), http::StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body.as_ref(), b"success");
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+}

@@ -28,7 +28,7 @@ Evidence in [`mini_app/tests.rs`](../src/mini_app/tests.rs):
 - **M3:** `phone_codes_use_authorizer_token_and_preserve_full_response`
 - **M4:** `decrypts_the_published_wechat_session_vector`, `low_level_decrypt_accepts_nonempty_arrays_but_app_decrypt_requires_a_watermark`, `rejects_bad_base64_key_iv_ciphertext_padding_json_and_watermark`
 - **M5:** `business_client_checks_top_level_errors_in_buffered_and_streaming_responses`, `top_level_error_rule_is_scoped_to_the_miniapp_business_client`, `miniapp_error_envelope_only_refreshes_credentials_for_explicit_token_rejection`
-- **M6:** `miniapp_callbacks_share_strict_verification_and_json_support`
+- **M6:** `miniapp_callbacks_share_strict_verification_and_json_support`, `miniapp_callback_override_accepts_the_component_receiver_over_http`
 - **M7:** `session_and_phone_errors_are_strict_and_do_not_leak_upstream_data`
 
 | PHP method | Rust entry and behavior | Evidence |
@@ -36,7 +36,7 @@ Evidence in [`mini_app/tests.rs`](../src/mini_app/tests.rs):
 | `Application::getAccount` | `MiniApp::config` / `app_id`; credentials are part of typed configuration. | M2 |
 | `Application::setAccount` | `MiniApp::from_config` or `from_authorizer` creates a new account binding. | M1, M3 |
 | `Application::getEncryptor` | `Config::with_callback` creates validated `CallbackConfig` internally, or construct `CallbackConfig::new` directly. | M6 |
-| `Application::setEncryptor` | `MiniApp::with_callback_config` supplies validated credentials and the receiver ID. | [Delegated callback fixture](../src/official_account/protocol_tests.rs) `delegated_callback_receiver_can_differ_from_application_id` covers shared receiver validation. |
+| `Application::setEncryptor` | `MiniApp::with_callback_config` supplies validated credentials and the receiver ID. | M6 (signed XML over HTTP with a component receiver distinct from the MiniApp ID; encryption-required mode rejects plaintext) |
 | `Application::getServer` | `MiniApp::server` (XML) / `server_with_format` (explicit XML or JSON). | M6 |
 | `Application::setServer` | Mount a caller-owned handler in the HTTP framework. No application slot for a replacement server. | — |
 | `Application::getAccessToken` | `MiniApp::token_provider` / `access_token`; legacy unless configured otherwise. | M1 |
