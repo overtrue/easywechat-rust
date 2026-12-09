@@ -9,6 +9,10 @@ publish = ["crates-io"]
 include = ["src/**", "examples/**", "docs/upstream.md", "docs/upstream-methods.md", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock"]
 description = "An async Rust SDK for the WeChat and WeCom APIs"
 
+[workspace]
+members = ["crates/weixin"]
+resolver = "2"
+
 [dependencies]
 aes = { version = "0.8", features = ["zeroize"] }
 async-compression = { version = "0.4", features = ["gzip", "tokio"] }

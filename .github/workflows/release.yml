@@ -7,15 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish wekit to crates.io
+        description: Publish the selected crate to crates.io
         type: boolean
         default: false
+      package:
+        description: Crate to publish
+        type: choice
+        options: [wekit, weixin]
+        default: wekit
 
 permissions:
   contents: read
 
 env:
   RUST_VERSION: '1.100.1'
+  CRATE: ${{ inputs.package || 'wekit' }}
 
 jobs:
   verify:
@@ -26,9 +32,9 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
       - run: cargo +"$RUST_VERSION" fmt --all --check
-      - run: cargo +"$RUST_VERSION" clippy --all-targets --locked -- -D warnings
-      - run: cargo +"$RUST_VERSION" test --all-targets --locked
-      - run: cargo +"$RUST_VERSION" package --locked
+      - run: cargo +"$RUST_VERSION" clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo +"$RUST_VERSION" test --workspace --all-targets --locked
+      - run: cargo +"$RUST_VERSION" package --package "$CRATE" --locked
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
@@ -51,4 +57,4 @@ jobs:
             exit 1
           fi
           # Package verification ran on the same revision without access to this token.
-          cargo +"$RUST_VERSION" publish --locked --registry crates-io --no-verify
+          cargo +"$RUST_VERSION" publish --package "$CRATE" --locked --registry crates-io --no-verify

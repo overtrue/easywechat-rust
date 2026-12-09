@@ -1,0 +1,12 @@
+[package]
+name = "weixin"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/overtrue/wekit"
+description = "An alternate crate name for the wekit WeChat and WeCom SDK"
+readme = "README.md"
+publish = ["crates-io"]
+
+[dependencies]
+wekit = { version = "0.1.0", path = "../.." }

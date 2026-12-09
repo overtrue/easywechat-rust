@@ -1826,6 +1826,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "weixin"
+version = "0.1.0"
+dependencies = [
+ "wekit",
+]
+
+[[package]]
 name = "wekit"
 version = "0.1.0"
 dependencies = [
