@@ -1,4 +1,4 @@
-//! An independent Rust SDK inspired by EasyWeChat.
+//! wekit is an independent Rust SDK for WeChat and WeCom, inspired by EasyWeChat.
 //!
 //! Use a product application to manage credentials and make authenticated requests.
 //! The shared [`kernel`] also supports custom token sources and HTTP transports.

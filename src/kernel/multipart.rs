@@ -16,7 +16,11 @@ impl Multipart {
 
         let mut entropy = [0_u8; 16];
         getrandom::getrandom(&mut entropy).map_err(|_| ApiError::ClientInitialization)?;
-        let boundary = format!("easywechat-{}", URL_SAFE_NO_PAD.encode(entropy));
+        let boundary = format!(
+            "{}-{}",
+            env!("CARGO_PKG_NAME"),
+            URL_SAFE_NO_PAD.encode(entropy)
+        );
         let content_type =
             HeaderValue::from_str(&format!("multipart/form-data; boundary={boundary}"))
                 .map_err(|_| ApiError::InvalidRequest)?;

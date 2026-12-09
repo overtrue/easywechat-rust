@@ -120,7 +120,11 @@ fn default_transport() -> Result<Arc<dyn Transport>, ApiError> {
                 .https_only(true)
                 .redirect(Policy::none())
                 .retry(reqwest::retry::never())
-                .user_agent(concat!("easywechat-rust/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!(
+                    env!("CARGO_PKG_NAME"),
+                    "/",
+                    env!("CARGO_PKG_VERSION")
+                ))
                 .timeout(Duration::from_secs(15))
                 .build()
                 .map_err(|_| ApiError::ClientInitialization)?;

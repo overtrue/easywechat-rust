@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish easywechat 0.1.0 to crates.io
+        description: Publish wekit to crates.io
         type: boolean
         default: false
 

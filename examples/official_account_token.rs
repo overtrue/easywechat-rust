@@ -1,4 +1,4 @@
-use easywechat::official_account::OfficialAccount;
+use wekit::official_account::OfficialAccount;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

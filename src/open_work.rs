@@ -7,7 +7,7 @@
 //! use [`SuiteTicketStore`] or custom kernel token providers for shared storage.
 //!
 //! ```no_run
-//! use easywechat::open_work::{OpenWork, OpenWorkConfig, OAuthScope};
+//! use wekit::open_work::{OpenWork, OpenWorkConfig, OAuthScope};
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! let app = OpenWork::new(OpenWorkConfig::new(
 //!     "provider-corp-id", "provider-secret", "suite-id", "suite-secret",

@@ -813,7 +813,11 @@ fn headers(content_type: Option<HeaderValue>) -> HeaderMap {
     }
     headers.insert(
         USER_AGENT,
-        HeaderValue::from_static(concat!("easywechat-rust/", env!("CARGO_PKG_VERSION"))),
+        HeaderValue::from_static(concat!(
+            env!("CARGO_PKG_NAME"),
+            "/",
+            env!("CARGO_PKG_VERSION")
+        )),
     );
     headers
 }

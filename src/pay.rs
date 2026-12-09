@@ -6,7 +6,7 @@
 //! header map and body bytes to [`Merchant::notification`].
 //!
 //! ```no_run
-//! use easywechat::pay::{Merchant, Pay, PayError};
+//! use wekit::pay::{Merchant, Pay, PayError};
 //! use serde_json::Value;
 //!
 //! # async fn query(mch_id: &str, key_pem: &str, cert_pem: &str, api_v3_key: &[u8],

@@ -2,7 +2,7 @@
 //!
 //! ```no_run
 //! use bytes::Bytes;
-//! use easywechat::{callback::{CallbackError, CallbackServer}, webhook::{HttpReply, WebhookError}};
+//! use wekit::{callback::{CallbackError, CallbackServer}, webhook::{HttpReply, WebhookError}};
 //! use http::Request;
 //! use http_body_util::Full;
 //!

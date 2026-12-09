@@ -380,50 +380,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "easywechat"
-version = "0.1.0"
-dependencies = [
- "aes",
- "async-compression",
- "async-trait",
- "base64 0.22.1",
- "bytes",
- "cbc",
- "cipher",
- "ctr",
- "futures-util",
- "getrandom 0.2.17",
- "ghash",
- "hex",
- "http",
- "http-body",
- "http-body-util",
- "httpdate",
- "md-5",
- "mime",
- "quick-xml",
- "reqwest",
- "ring",
- "roxmltree",
- "rsa",
- "rustls",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "sha1",
- "sm4",
- "subtle",
- "tempfile",
- "thiserror",
- "tokio",
- "tokio-util",
- "url",
- "x509-cert",
- "xml",
- "zeroize",
-]
-
-[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1867,6 +1823,50 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "wekit"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "async-compression",
+ "async-trait",
+ "base64 0.22.1",
+ "bytes",
+ "cbc",
+ "cipher",
+ "ctr",
+ "futures-util",
+ "getrandom 0.2.17",
+ "ghash",
+ "hex",
+ "http",
+ "http-body",
+ "http-body-util",
+ "httpdate",
+ "md-5",
+ "mime",
+ "quick-xml",
+ "reqwest",
+ "ring",
+ "roxmltree",
+ "rsa",
+ "rustls",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha1",
+ "sm4",
+ "subtle",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "url",
+ "x509-cert",
+ "xml",
+ "zeroize",
 ]
 
 [[package]]

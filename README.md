@@ -1,18 +1,18 @@
-# easywechat
+# wekit
 
 An async Rust SDK for WeChat and WeCom, based on the protocols and application
 features in [EasyWeChat 6.20.0](https://github.com/w7corp/easywechat/releases/tag/6.20.0).
 
 ## Quick start
 
-After release, install with `cargo add easywechat`.
+After release, install with `cargo add wekit`.
 
 Use the product's authenticated client for endpoints that take standard WeChat
 application credentials. Here is an Official Account request; `client()`
 obtains and caches the stable access token for you.
 
 ```rust
-use easywechat::official_account::OfficialAccount;
+use wekit::official_account::OfficialAccount;
 
 let account = OfficialAccount::new(
     std::env::var("WECHAT_APP_ID")?,
