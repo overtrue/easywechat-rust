@@ -1662,6 +1662,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn unchecked_responses_support_caller_defined_failure_judgment() {
+        #[derive(Deserialize)]
+        struct BusinessResult {
+            outcome: String,
+        }
+
+        let client = ApiClient::new("https://api.weixin.qq.com")
+            .unwrap()
+            .with_transport(mock_with([
+                Ok(HttpResponse::new(
+                    StatusCode::OK,
+                    r#"{"errcode":0,"outcome":"rejected"}"#,
+                )),
+                Ok(HttpResponse::new(
+                    StatusCode::OK,
+                    r#"{"errcode":0,"outcome":"accepted"}"#,
+                )),
+            ]));
+        let judge_failure = |response: &ApiResponse| -> Result<bool, ApiError> {
+            Ok(response.json::<BusinessResult>()?.outcome == "rejected")
+        };
+
+        for expected_failure in [true, false] {
+            let response = client
+                .execute_unchecked(Method::GET, "/example", RequestOptions::default())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.ensure_success(), Ok(()));
+            assert_eq!(judge_failure(&response).unwrap(), expected_failure);
+        }
+    }
+
+    #[tokio::test]
     async fn buffered_response_can_be_decoded_without_changing_its_wire_text() {
         const JSON: &str = "{\n  \"label\": \"微信\", \"optional\": null\n}\n";
         const XML: &str = "<xml><label>微信 &amp; WeChat</label></xml>";

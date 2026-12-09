@@ -457,7 +457,7 @@ in the product tables. PHP aliases are listed together with their target.
 Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 
 - **H1:** `replaces_caller_tokens_and_replays_post_at_most_once_after_wechat_rejects_token`, `refuses_authority_changes_before_calling_transport`
-- **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `buffered_response_can_be_decoded_without_changing_its_wire_text`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
+- **H2:** `keeps_unchecked_error_envelopes_and_binary_downloads_available`, `unchecked_responses_support_caller_defined_failure_judgment`, `buffered_response_can_be_decoded_without_changing_its_wire_text`, `buffered_http_response_preserves_status_repeated_headers_and_binary_body`
 - **H3:** `multipart_upload_preserves_multiple_binary_files_and_uses_the_declared_boundary`, `streaming_multipart_upload_sends_two_binary_files_and_token_via_http`
 - **H4:** `default_http_transport_yields_download_chunks_before_eof`, `streaming_download_checks_expired_tokens_without_losing_binary_bytes`; [`kernel/stream.rs`](../src/kernel/stream.rs) `writes_streamed_download_to_file_without_changing_bytes`, `dropping_response_releases_the_unread_body`.
 - **H5:** `configured_retry_matches_upstream_get_500_and_stops_at_the_budget`, `status_method_rules_require_both_a_match_and_write_opt_in`, `transport_error_rules_filter_methods_and_require_write_opt_in`, `body_policy_preserves_its_budget_across_credential_replacement`
@@ -504,7 +504,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::__construct` | Custom transports construct `HttpResponse` / `StreamingResponse`; the client produces checked or unchecked `ApiResponse`. | H2, H4 |
 | `Response::throw`, `throwOnFailure` | `ApiClient::execute` / `ApiResponse::ensure_success`, returning `Result`. | H2, M5 |
 | `Response::quietly` | `ApiClient::execute_unchecked` / `execute_stream_unchecked`. | H2, M5 |
-| `Response::judgeFailureUsing` | Inspect an unchecked result and apply caller policy. No mutable callback on a response. | H2 (raw body) |
+| `Response::judgeFailureUsing` | Decode the result of `ApiClient::execute_unchecked` and apply caller policy. No mutable callback on a response. | H2 ([`unchecked_responses_support_caller_defined_failure_judgment`](../src/kernel/client.rs): both responses have HTTP 200 and `errcode: 0`; the caller's policy rejects only the one with `outcome: "rejected"`) |
 | `Response::isSuccessful`, `isFailed` | `ApiResponse::ensure_success().is_ok()` / `.is_err()`. Rust requires 2xx and checks applicable protocol error envelopes. | H2, M5 |
 | `Response::toArray` | `ApiResponse::json::<Value>()` or `xml::<T>()`, chosen explicitly by the caller. | H2 (both formats decoded from fixture responses) |
 | `Response::toJson`, `__toString` | Use Serde to reserialize decoded values, or `text` for the original UTF-8. No implicit body conversion. | H2 (JSON and XML reserialize as JSON; `text` preserves original whitespace and Unicode and rejects binary data that is not UTF-8) |
