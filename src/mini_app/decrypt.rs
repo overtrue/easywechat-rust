@@ -105,7 +105,7 @@ impl Decryptor {
         let mut hash = Sha1::new();
         hash.update(raw_data.as_bytes());
         hash.update(session_key.as_bytes());
-        let expected = format!("{:x}", hash.finalize());
+        let expected = hex::encode(hash.finalize());
         if !bool::from(expected.as_bytes().ct_eq(signature.as_bytes())) {
             return Err(DecryptError::InvalidSignature);
         }

@@ -9,9 +9,8 @@ use ring::{aead, rand::SystemRandom, signature};
 use rsa::{
     pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey, EncodeRsaPublicKey},
     pkcs8::{DecodePrivateKey, DecodePublicKey, SecretDocument},
-    rand_core::OsRng,
     traits::PublicKeyParts,
-    Oaep, RsaPrivateKey, RsaPublicKey,
+    PrivateKey, PublicKey,
 };
 use serde::Deserialize;
 use sha1::Sha1;
@@ -26,7 +25,7 @@ use super::{nonce, now, PayError};
 
 struct PlatformKey {
     id: String,
-    rsa: RsaPublicKey,
+    rsa: PublicKey,
     verification_der: Vec<u8>,
     validity: Option<Validity>,
 }
@@ -46,7 +45,7 @@ pub struct Merchant {
     id: String,
     serial: String,
     signer: signature::RsaKeyPair,
-    decryption_key: RsaPrivateKey,
+    decryption_key: PrivateKey,
     validity: Validity,
     pub(super) identity: Identity,
     aead_key: aead::LessSafeKey,
@@ -60,7 +59,7 @@ impl fmt::Debug for Merchant {
     }
 }
 
-fn read_cert(pem: &str) -> Result<(String, RsaPublicKey, Validity), PayError> {
+fn read_cert(pem: &str) -> Result<(String, PublicKey, Validity), PayError> {
     let cert = Certificate::from_pem(pem)
         .map_err(|_| PayError::InvalidConfiguration)?
         .tbs_certificate;
@@ -68,12 +67,11 @@ fn read_cert(pem: &str) -> Result<(String, RsaPublicKey, Validity), PayError> {
         .subject_public_key_info
         .to_der()
         .map_err(|_| PayError::InvalidConfiguration)?;
-    let key =
-        RsaPublicKey::from_public_key_der(&der).map_err(|_| PayError::InvalidConfiguration)?;
+    let key = PublicKey::from_public_key_der(&der).map_err(|_| PayError::InvalidConfiguration)?;
     // ASN.1 INTEGER may carry a leading 00 to keep a high-bit serial positive.
     let bytes = cert.serial_number.as_bytes();
     let serial = hex::encode_upper(bytes.strip_prefix(&[0]).unwrap_or(bytes));
-    if serial.is_empty() || key.n().bits() != 2048 {
+    if serial.is_empty() || key.n().bit_width() != 2048 {
         return Err(PayError::InvalidConfiguration);
     }
     Ok((serial, key, cert.validity))
@@ -106,11 +104,11 @@ impl Merchant {
         }
         .map_err(|_| PayError::InvalidConfiguration)?;
         let decryption_key = match label {
-            "PRIVATE KEY" => RsaPrivateKey::from_pkcs8_der(der.as_bytes()),
-            "RSA PRIVATE KEY" => RsaPrivateKey::from_pkcs1_der(der.as_bytes()).map_err(Into::into),
-            _ => return Err(PayError::InvalidConfiguration),
+            "PRIVATE KEY" => PrivateKey::from_pkcs8_der(der.as_bytes()).ok(),
+            "RSA PRIVATE KEY" => PrivateKey::from_pkcs1_der(der.as_bytes()).ok(),
+            _ => None,
         }
-        .map_err(|_| PayError::InvalidConfiguration)?;
+        .ok_or(PayError::InvalidConfiguration)?;
         let (serial, public_key, validity) = read_cert(certificate)?;
         let public_der = public_key
             .to_pkcs1_der()
@@ -141,7 +139,7 @@ impl Merchant {
             .decode(wrapped)
             .map_err(|_| PayError::InvalidMessage)?;
         self.decryption_key
-            .decrypt_blinded(&mut OsRng, Oaep::new::<Sha1>(), &wrapped)
+            .oaep_decrypt::<Sha1>(&wrapped)
             .map(Zeroizing::new)
             .map_err(|_| PayError::Crypto)
     }
@@ -186,8 +184,8 @@ impl Merchant {
         {
             return Err(PayError::InvalidConfiguration);
         }
-        let key = RsaPublicKey::from_public_key_pem(pem)
-            .or_else(|_| RsaPublicKey::from_pkcs1_pem(pem))
+        let key = PublicKey::from_public_key_pem(pem)
+            .or_else(|_| PublicKey::from_pkcs1_pem(pem))
             .map_err(|_| PayError::InvalidConfiguration)?;
         self.add_key(id.to_owned(), key, None)
     }
@@ -195,10 +193,10 @@ impl Merchant {
     fn add_key(
         mut self,
         id: String,
-        rsa: RsaPublicKey,
+        rsa: PublicKey,
         validity: Option<Validity>,
     ) -> Result<Self, PayError> {
-        if rsa.n().bits() != 2048 || self.platform.iter().any(|key| key.id == id) {
+        if rsa.n().bit_width() != 2048 || self.platform.iter().any(|key| key.id == id) {
             return Err(PayError::InvalidConfiguration);
         }
         let verification_der = rsa
@@ -375,7 +373,7 @@ impl Merchant {
         let key = self.platform_key(serial, now()?)?;
         let bytes = key
             .rsa
-            .encrypt(&mut rsa::rand_core::OsRng, Oaep::new::<Sha1>(), plaintext)
+            .oaep_encrypt::<Sha1>(plaintext)
             .map_err(|_| PayError::Crypto)?;
         Ok(STANDARD.encode(bytes))
     }

@@ -8,7 +8,7 @@ use reqwest::{
     Method, StatusCode, Url,
 };
 use ring::signature;
-use rsa::{pkcs8::DecodePrivateKey, Oaep, RsaPrivateKey};
+use rsa::{pkcs8::DecodePrivateKey, PrivateKey};
 use serde_json::{json, Value};
 use x509_cert::{der::DecodePem, Certificate};
 
@@ -141,6 +141,33 @@ fn key_formats_serials_and_credential_redaction() {
         .with_platform_public_key("PUB_KEY_ID_\r", PLATFORM_PUBLIC)
         .is_err());
     assert!(merchant().with_platform_certificate(PLATFORM_CERT).is_err());
+}
+
+#[test]
+fn unwraps_an_independent_oaep_bill_key_with_both_merchant_pem_formats() {
+    use rsa::{
+        pkcs1::DecodeRsaPrivateKey,
+        pkcs8::{EncodePrivateKey, LineEnding},
+    };
+
+    // OpenSSL pkeyutl -encrypt with the fixture certificate, OAEP-SHA1 and MGF1-SHA1.
+    const WRAPPED: &str = concat!(
+        "kKJeKyL/OA9AP6G1UUQWbzXb6jCPxlDUGUw0KX+ccfz1KvQtCOp2KLyWWR+PhmgFAa+AJGJml9BhYp67J/uzm",
+        "KYgm7HwklEdihZ/zawEmGtQZA4nDMvNXHf0COeSveCXr/waq2ZVC8OuJcJ0vCdIL/LQObiMJJe4tYTwWg5Ak",
+        "FoD2D6yLJr8/a5xNjqrSRg/sFhTsgygDLW0JypdcxWvHptPAfVFHp8WE6QZMC1jyPMxssCzr13rkJ36gbFb",
+        "6USrDGgZjAsYTXIQ/nGtiMYvfuOEneWZBnBlBs4UO/kPI1NXlriOCSTDEMWijzpr2nWIbP1ozh9HsCNg9N6b",
+        "GVX0yA==",
+    );
+    let pkcs8 = PrivateKey::from_pkcs1_pem(KEY)
+        .unwrap()
+        .to_pkcs8_pem(LineEnding::LF)
+        .unwrap();
+
+    for pem in [KEY, pkcs8.as_str()] {
+        let merchant = Merchant::from_pem(MCH, pem, CERT, V3_KEY).unwrap();
+        let key = merchant.unwrap_bill_key(WRAPPED).unwrap();
+        assert_eq!(key.as_slice(), b"0123456789abcdef0123456789abcdef");
+    }
 }
 
 #[test]
@@ -454,14 +481,11 @@ fn sensitive_fields_use_oaep_sha1_with_random_padding() {
         .encrypt_sensitive("张三".as_bytes(), Some("D1234567"))
         .unwrap();
     assert_ne!(first, second);
-    let private = RsaPrivateKey::from_pkcs8_pem(PLATFORM_KEY).unwrap();
+    let private = PrivateKey::from_pkcs8_pem(PLATFORM_KEY).unwrap();
     for ciphertext in [first, second] {
         assert_eq!(
             private
-                .decrypt(
-                    Oaep::new::<sha1::Sha1>(),
-                    &STANDARD.decode(ciphertext).unwrap()
-                )
+                .oaep_decrypt::<sha1::Sha1>(&STANDARD.decode(ciphertext).unwrap())
                 .unwrap(),
             "张三".as_bytes()
         );
@@ -1225,7 +1249,7 @@ async fn platform_certificate_download_authenticates_response_and_matches_serial
 }
 
 fn encrypted_bill_part(sequence: usize, url: &str, key: &[u8], nonce: &str, digest: &str) -> Value {
-    use rsa::{pkcs8::DecodePublicKey, RsaPublicKey};
+    use rsa::{pkcs8::DecodePublicKey, PublicKey};
     use x509_cert::der::Encode;
 
     let cert = Certificate::from_pem(CERT).unwrap();
@@ -1234,9 +1258,9 @@ fn encrypted_bill_part(sequence: usize, url: &str, key: &[u8], nonce: &str, dige
         .subject_public_key_info
         .to_der()
         .unwrap();
-    let wrapped = RsaPublicKey::from_public_key_der(&spki)
+    let wrapped = PublicKey::from_public_key_der(&spki)
         .unwrap()
-        .encrypt(&mut rsa::rand_core::OsRng, Oaep::new::<sha1::Sha1>(), key)
+        .oaep_encrypt::<sha1::Sha1>(key)
         .unwrap();
     json!({
         "bill_sequence": sequence,

@@ -1030,7 +1030,7 @@ async fn oauth_details_cannot_silently_change_the_authorized_identity() {
 #[test]
 fn js_signatures_preserve_url_bytes_and_strip_only_fragments() {
     // Independent SHA-1 over a fixed literal, protecting against URL normalization/encoding.
-    let expected = format!("{:x}", Sha1::digest(b"jsapi_ticket=ticket&noncestr=nonce&timestamp=123&url=https://example.invalid:443/a%2fb?z=1&x=a+b"));
+    let expected = hex::encode(Sha1::digest(b"jsapi_ticket=ticket&noncestr=nonce&timestamp=123&url=https://example.invalid:443/a%2fb?z=1&x=a+b"));
     assert_eq!(
         ticket_signature(
             "ticket",
@@ -1527,7 +1527,7 @@ fn parsed_message(xml: &str) -> Message {
     // Parser-only event-dispatch test. Production OpenWork callbacks reject plaintext.
     let mut components = [CALLBACK_TOKEN, "1409659589", "263014780"];
     components.sort_unstable();
-    let signature = format!("{:x}", Sha1::digest(components.concat().as_bytes()));
+    let signature = hex::encode(Sha1::digest(components.concat().as_bytes()));
     let query: CallbackQuery = serde_json::from_value(
         json!({"signature":signature,"timestamp":"1409659589","nonce":"263014780"}),
     )

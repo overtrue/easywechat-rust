@@ -42,7 +42,7 @@ pub fn ticket_signature(
 }
 
 pub(crate) fn sha1_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha1::digest(bytes))
+    hex::encode(Sha1::digest(bytes))
 }
 
 pub(crate) fn nonce() -> Result<String, ApiError> {

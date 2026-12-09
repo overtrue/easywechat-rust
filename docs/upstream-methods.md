@@ -339,7 +339,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 - **P4:** `verifies_webhook_before_exposing_decrypted_event`, `dispatches_signed_refund_notifications_for_all_upstream_event_types`, `pay_http_adapter_only_acknowledges_verified_and_processed_events`, `verifies_v2_notifications_and_distinguishes_legacy_encryption_formats`, `xml_gcm_http_adapter_dispatches_only_authenticated_fields_and_never_falls_back`
 - **P5:** `sensitive_fields_use_oaep_sha1_with_random_padding`, `invocation_configs_and_qr_schemes_sign_their_distinct_wire_fields`
 - **P6:** `multipart_signs_only_meta_and_sends_binary_file_unmodified`, `file_upload_signs_the_exact_metadata_in_the_streamed_multipart`
-- **P7:** `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest`, `platform_certificate_download_authenticates_response_and_matches_serial`, `encrypted_ecommerce_bill_downloads_in_parallel_and_merges_verified_parts_in_order`, `encrypted_sub_merchant_bill_checks_sm4_tag_and_gzip_plaintext_digest`, `complaint_image_preserves_encoded_path_and_requires_valid_signatures_if_present`
+- **P7:** `v3_bill_checks_signed_metadata_and_the_uncompressed_csv_digest`, `platform_certificate_download_authenticates_response_and_matches_serial`, `unwraps_an_independent_oaep_bill_key_with_both_merchant_pem_formats`, `encrypted_ecommerce_bill_downloads_in_parallel_and_merges_verified_parts_in_order`, `encrypted_sub_merchant_bill_checks_sm4_tag_and_gzip_plaintext_digest`, `complaint_image_preserves_encoded_path_and_requires_valid_signatures_if_present`
 
 | PHP method | Rust entry and behavior | Evidence |
 | --- | --- | --- |
@@ -359,7 +359,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Client::__call` | Explicit headers, URL queries and typed payloads; no dynamic aliases/transport proxy. | P2, P3 |
 | `Client::uploadMedia` | `Pay::upload_media` / `upload_media_file`; signs the exact `meta` JSON and verifies the response. | P6 |
 | `Client::createMockClient` | `Pay::with_transport` with a recording test transport. | P2, P6 |
-| `Merchant::__construct` | `Merchant::from_pem`, `with_v2_key`, `with_platform_certificate`, `with_platform_public_key`. PEM bytes, matched merchant certificate/key and a 32-byte v3 key. | P1 |
+| `Merchant::__construct` | `Merchant::from_pem`, `with_v2_key`, `with_platform_certificate`, `with_platform_public_key`. PEM bytes, matched merchant certificate/key and a 32-byte v3 key. | P1, P7 (PKCS#1 and PKCS#8 merchant keys) |
 | `Merchant::getMerchantId` | `Merchant::merchant_id`; preserves the digit string. | P2, P5 |
 | `Merchant::getPrivateKey` | Private key stays in `Merchant`; use its signing API. | P1, P2 (use) |
 | `Merchant::getCertificate` | `Merchant::certificate_serial`; no certificate getter. | P1 |

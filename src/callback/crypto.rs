@@ -37,7 +37,7 @@ pub fn sorted_sha1(parts: &[&str]) -> String {
     for part in parts {
         digest.update(part.as_bytes());
     }
-    format!("{:x}", digest.finalize())
+    hex::encode(digest.finalize())
 }
 
 #[derive(Clone)]

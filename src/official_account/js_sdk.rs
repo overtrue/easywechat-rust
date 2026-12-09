@@ -125,7 +125,7 @@ impl JsSdkConfig {
 }
 
 pub(crate) fn sha1_hex(input: &[u8]) -> String {
-    format!("{:x}", Sha1::digest(input))
+    hex::encode(Sha1::digest(input))
 }
 
 pub(crate) fn nonce() -> Result<String, ApiError> {
