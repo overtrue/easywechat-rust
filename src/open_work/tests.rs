@@ -311,8 +311,22 @@ async fn missing_ticket_does_not_send_credentials_and_push_enables_suite_fetch()
     assert_eq!(provider.token().await.unwrap_err(), ApiError::MissingTicket);
     assert_eq!(transport.count(), 0);
 
+    let callback_provider = &provider;
     let response = server
-        .serve_http(webhook(query.msg_signature.as_deref().unwrap()))
+        .serve_http_with(
+            webhook(query.msg_signature.as_deref().unwrap()),
+            |message| async move {
+                assert_eq!(
+                    OpenWorkEvent::from_message(&message),
+                    OpenWorkEvent::SuiteTicket
+                );
+                assert_eq!(
+                    callback_provider.token().await?.expose_secret(),
+                    "suite-token-fixture"
+                );
+                Ok(crate::callback::CallbackReply::Acknowledge)
+            },
+        )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);

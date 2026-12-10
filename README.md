@@ -62,8 +62,10 @@ to ask WeChat to rotate a stable token.
   `kernel::ApiClient` and `RequestOptions` for JSON, XML, form and multipart
   business requests; use `pay::Pay` for signed payment requests.
 - **Callbacks and OAuth:** Pass the original `http::Request` to the product's
-  `serve_http` adapter. If the application needs to keep the raw body, use
-  `webhook::read_post` and pass the retained query and body to the product's
+  `serve_http` adapter. Use `serve_http_with(request, |message| async move { ... })`
+  to await application work before acknowledging; Pay's notification adapters
+  take an async handler directly. If the application needs to keep the raw body,
+  use `webhook::read_post` and pass the retained query and body to the product's
   verifier. The host owns OAuth `state`, callback deduplication, and persistent
   credential storage when needed.
 - **Payments and large files:** Configure trusted verification keys for Pay v3.

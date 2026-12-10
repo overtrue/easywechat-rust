@@ -3,7 +3,7 @@
 //! All HTTP operations use the official HTTPS host, with an injectable transport
 //! for tests. Credentials and callback payloads must not be logged.
 
-use std::{collections::HashMap, fmt, sync::Arc, time::Duration};
+use std::{collections::HashMap, fmt, future::Future, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -758,6 +758,20 @@ impl WorkServer {
         B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
     {
         self.callback.serve_http(request).await
+    }
+
+    /// Like [`CallbackServer::serve_http_with`], with Work's challenge and reply rules.
+    pub async fn serve_http_with<B, Fut>(
+        &self,
+        request: http::Request<B>,
+        handle: impl FnOnce(Message) -> Fut,
+    ) -> Result<crate::webhook::HttpReply, crate::webhook::WebhookError<CallbackError>>
+    where
+        B: http_body::Body<Data = bytes::Bytes>,
+        B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+        Fut: Future<Output = Result<CallbackReply, CallbackError>>,
+    {
+        self.callback.serve_http_with(request, handle).await
     }
 }
 

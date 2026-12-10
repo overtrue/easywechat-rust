@@ -1,4 +1,4 @@
-use std::{error::Error, fmt, sync::Arc, time::Duration};
+use std::{error::Error, fmt, future::Future, sync::Arc, time::Duration};
 
 use super::{AuthorizedCorp, SuiteTicketStore};
 use crate::{
@@ -216,16 +216,20 @@ impl OpenWorkServer {
             return Ok(self.suite.serve(query, body)?);
         }
         let message = self.decode(query, body)?;
-        let event = OpenWorkEvent::from_message(&message);
+        Ok(self.suite.reply(&message, self.dispatch(&message)?)?)
+    }
+
+    fn dispatch(&self, message: &Message) -> Result<CallbackReply, OpenWorkCallbackError> {
+        let event = OpenWorkEvent::from_message(message);
         for (kind, handler) in &self.handlers {
             if *kind == event {
-                let reply = handler(&message)?;
+                let reply = handler(message)?;
                 if !matches!(reply, CallbackReply::Continue) {
-                    return Ok(self.suite.reply(&message, reply)?);
+                    return Ok(reply);
                 }
             }
         }
-        Ok(self.suite.acknowledge())
+        Ok(CallbackReply::Continue)
     }
 
     /// Serve a bounded HTTP callback, including verified suite-ticket updates.
@@ -237,7 +241,36 @@ impl OpenWorkServer {
         B: http_body::Body<Data = bytes::Bytes>,
         B::Error: Into<Box<dyn Error + Send + Sync>>,
     {
-        crate::webhook::serve_callback(request, |query, body| self.serve(query, body)).await
+        self.serve_http_with(request, |_| async { Ok(CallbackReply::Continue) })
+            .await
+    }
+
+    /// Process a verified suite POST asynchronously before replying. Ticket
+    /// storage and registered handlers run first. Challenges, verification
+    /// failures and terminal handler replies skip the async handler.
+    pub async fn serve_http_with<B, Fut>(
+        &self,
+        request: http::Request<B>,
+        handle: impl FnOnce(Message) -> Fut,
+    ) -> Result<crate::webhook::HttpReply, crate::webhook::WebhookError<OpenWorkCallbackError>>
+    where
+        B: http_body::Body<Data = bytes::Bytes>,
+        B::Error: Into<Box<dyn Error + Send + Sync>>,
+        Fut: Future<Output = Result<CallbackReply, OpenWorkCallbackError>>,
+    {
+        crate::webhook::serve_callback(
+            request,
+            |query| self.verify_url(query),
+            |query, body| async move {
+                let message = self.decode(&query, &body)?;
+                let mut reply = self.dispatch(&message)?;
+                if matches!(reply, CallbackReply::Continue) {
+                    reply = handle(message.clone()).await?;
+                }
+                self.suite.reply(&message, reply).map_err(Into::into)
+            },
+        )
+        .await
     }
 }
 

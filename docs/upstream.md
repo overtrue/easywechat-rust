@@ -87,7 +87,10 @@ below summarizes product behavior and does not establish per-method coverage.
   should coordinate that request across processes. Revocation and callback
   deduplication are application policy, as is permanent-code persistence for OpenWork.
 - **Callbacks and OAuth.** Frameworks that use `http` and `http-body` can pass
-  the request directly to `serve_http`. Manual integrations can parse into
+  the request directly to `serve_http`. Use `serve_http_with` for async
+  application work after verification and registered handlers, such as
+  persisting an authorization before acknowledging. Pay's notification
+  adapters take the async handler directly. Manual integrations can parse into
   `CallbackQuery` and pass the original body to the verified decoder. Work and OpenWork
   challenges use encrypted `echostr`; Official Account and Mini Program
   challenges use a plaintext signature. That signature does not authenticate

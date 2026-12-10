@@ -10,7 +10,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-use std::{error::Error, fmt, sync::Arc};
+use std::{error::Error, fmt, future::Future, sync::Arc};
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -31,6 +31,8 @@ pub enum CallbackError {
     InvalidReply,
     RandomnessUnavailable,
     ClockUnavailable,
+    /// The application could not process a decoded callback.
+    HandlerFailed,
 }
 
 impl fmt::Display for CallbackError {
@@ -46,6 +48,7 @@ impl fmt::Display for CallbackError {
             Self::InvalidReply => "invalid callback reply",
             Self::RandomnessUnavailable => "callback randomness unavailable",
             Self::ClockUnavailable => "callback clock unavailable",
+            Self::HandlerFailed => "callback handler failed",
         })
     }
 }
@@ -111,7 +114,7 @@ impl CallbackQuery {
 /// authenticate the body; their unsigned outer-envelope fields are discarded.
 #[derive(Clone)]
 pub struct Message {
-    value: Value,
+    value: Arc<Value>,
     format: CallbackFormat,
     encrypted: bool,
 }
@@ -257,7 +260,37 @@ impl CallbackServer {
         B: http_body::Body<Data = bytes::Bytes>,
         B::Error: Into<Box<dyn Error + Send + Sync>>,
     {
-        crate::webhook::serve_callback(request, |query, body| self.serve(query, body)).await
+        self.serve_http_with(request, |_| async { Ok(CallbackReply::Continue) })
+            .await
+    }
+
+    /// Process a decoded POST with an async handler before replying. Existing
+    /// registered handlers run first; the async handler runs if they all continue.
+    /// The handler is skipped for GET challenges and verification failures.
+    /// Return [`CallbackError::HandlerFailed`] if application processing fails.
+    pub async fn serve_http_with<B, Fut>(
+        &self,
+        request: http::Request<B>,
+        handle: impl FnOnce(Message) -> Fut,
+    ) -> Result<crate::webhook::HttpReply, crate::webhook::WebhookError<CallbackError>>
+    where
+        B: http_body::Body<Data = bytes::Bytes>,
+        B::Error: Into<Box<dyn Error + Send + Sync>>,
+        Fut: Future<Output = Result<CallbackReply, CallbackError>>,
+    {
+        crate::webhook::serve_callback(
+            request,
+            |query| self.verify_url(query),
+            |query, body| async move {
+                let message = self.decode(&query, &body)?;
+                let mut reply = self.dispatch(&message)?;
+                if matches!(reply, CallbackReply::Continue) {
+                    reply = handle(message.clone()).await?;
+                }
+                self.reply(&message, reply)
+            },
+        )
+        .await
     }
 
     /// Official Account and MiniApp defaults: signed plaintext URL challenge,
@@ -346,7 +379,7 @@ impl CallbackServer {
                 .decrypt(ciphertext, signature, nonce, timestamp)?;
             let (format, value) = wire::parse(plaintext.as_bytes())?;
             return Ok(Message {
-                value,
+                value: Arc::new(value),
                 format,
                 encrypted: true,
             });
@@ -360,7 +393,7 @@ impl CallbackServer {
         let (signature, nonce, timestamp) = query.signing_fields(false)?;
         self.config.verify_plain(signature, nonce, timestamp)?;
         Ok(Message {
-            value,
+            value: Arc::new(value),
             format,
             encrypted: false,
         })
@@ -429,13 +462,17 @@ impl CallbackServer {
             ));
         }
         let message = self.decode(query, body)?;
+        self.reply(&message, self.dispatch(&message)?)
+    }
+
+    fn dispatch(&self, message: &Message) -> Result<CallbackReply, CallbackError> {
         for handler in &self.handlers {
-            let reply = handler(&message)?;
+            let reply = handler(message)?;
             if !matches!(reply, CallbackReply::Continue) {
-                return self.reply(&message, reply);
+                return Ok(reply);
             }
         }
-        Ok(self.acknowledge())
+        Ok(CallbackReply::Continue)
     }
 
     /// The endpoint's unencrypted success acknowledgement.

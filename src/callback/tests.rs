@@ -93,7 +93,10 @@ async fn http_adapter_routes_only_get_to_the_challenge_and_bounds_posts() {
             .unwrap()
     };
     let response = server
-        .serve_http(http_request(http::Method::GET, &challenge, Bytes::new()))
+        .serve_http_with(
+            http_request(http::Method::GET, &challenge, Bytes::new()),
+            |_| async { unreachable!() },
+        )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
@@ -142,6 +145,102 @@ async fn http_adapter_routes_only_get_to_the_challenge_and_bounds_posts() {
             .await
             .unwrap_err(),
         crate::webhook::WebhookError::BodyTooLarge
+    );
+}
+
+#[tokio::test]
+async fn http_async_handler_runs_after_verification_and_controls_the_reply() {
+    use bytes::Bytes;
+    use http::{Request, StatusCode};
+    use http_body_util::{BodyExt, Full};
+
+    let vector = Vector::load("upstream_encryptor");
+    let query = vector.query();
+    let body = Bytes::from(vector.xml());
+    let config = CallbackConfig::new(
+        "pamtest",
+        Some("abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"),
+        "wxb11529c136998cb6",
+    )
+    .unwrap();
+    let request = |signature| {
+        let params = serde_urlencoded::to_string([
+            ("msg_signature", signature),
+            ("timestamp", query.timestamp.as_deref().unwrap()),
+            ("nonce", query.nonce.as_deref().unwrap()),
+        ])
+        .unwrap();
+        Request::post(format!("/wechat?{params}"))
+            .body(Full::new(body.clone()))
+            .unwrap()
+    };
+    let signature = query.msg_signature.as_deref().unwrap();
+    let mut server = CallbackServer::new(config.clone(), CallbackFormat::Xml).encrypted_only();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&calls);
+    server.on(move |_| {
+        counter.fetch_add(1, Ordering::Relaxed);
+        Ok(CallbackReply::Continue)
+    });
+
+    let invalid = request("0000000000000000000000000000000000000000");
+    assert_eq!(
+        server
+            .serve_http_with(invalid, |_| async { unreachable!() })
+            .await
+            .unwrap_err(),
+        crate::webhook::WebhookError::Protocol(CallbackError::InvalidSignature)
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 0);
+
+    let post = request(signature);
+    let response = tokio::spawn(async move {
+        server
+            .serve_http_with(post, |message| async move {
+                tokio::task::yield_now().await;
+                assert_eq!(calls.load(Ordering::Relaxed), 1);
+                assert!(message.is_encrypted());
+                assert_eq!(message.get("Content"), Some("hello"));
+                Ok(CallbackReply::Text("stored".into()))
+            })
+            .await
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let (_, envelope) = wire::parse(&body).unwrap();
+    let plaintext = Encryptor::from_config(config.clone())
+        .unwrap()
+        .decrypt(
+            envelope["Encrypt"].as_str().unwrap(),
+            envelope["MsgSignature"].as_str().unwrap(),
+            envelope["Nonce"].as_str().unwrap(),
+            envelope["TimeStamp"].as_str().unwrap(),
+        )
+        .unwrap();
+    let (_, reply) = wire::parse(plaintext.as_bytes()).unwrap();
+    assert_eq!(reply["Content"], "stored");
+
+    let mut server = CallbackServer::new(config, CallbackFormat::Xml).encrypted_only();
+    assert_eq!(
+        server
+            .serve_http_with(request(signature), |_| async {
+                Err(CallbackError::HandlerFailed)
+            })
+            .await
+            .unwrap_err(),
+        crate::webhook::WebhookError::Protocol(CallbackError::HandlerFailed)
+    );
+    server.on(|_| Ok(CallbackReply::Acknowledge));
+    let response = server
+        .serve_http_with(request(signature), |_| async { unreachable!() })
+        .await
+        .unwrap();
+    assert_eq!(
+        response.into_body().collect().await.unwrap().to_bytes(),
+        "success"
     );
 }
 

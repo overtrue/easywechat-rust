@@ -14,6 +14,8 @@
 //! }
 //! ```
 
+use std::future::Future;
+
 use bytes::Bytes;
 use http::{Method, Request, Response};
 use http_body::Body;
@@ -76,14 +78,16 @@ where
     Ok(Request::from_parts(parts, body.to_bytes()))
 }
 
-pub(crate) async fn serve_callback<B, E>(
+pub(crate) async fn serve_callback<B, E, Fut>(
     request: Request<B>,
-    handle: impl FnOnce(&CallbackQuery, &[u8]) -> Result<CallbackResponse, E>,
+    verify_url: impl FnOnce(&CallbackQuery) -> Result<String, E>,
+    handle: impl FnOnce(CallbackQuery, Bytes) -> Fut,
 ) -> Result<HttpReply, WebhookError<E>>
 where
     B: Body<Data = Bytes>,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
     E: From<CallbackError>,
+    Fut: Future<Output = Result<CallbackResponse, E>>,
 {
     if !matches!(*request.method(), Method::GET | Method::POST) {
         return Err(WebhookError::MethodNotAllowed);
@@ -96,10 +100,10 @@ where
         return Err(invalid_query());
     }
     let reply = if is_get {
-        handle(&query, &[])
+        verify_url(&query).map(|echo| CallbackResponse::ok("text/plain; charset=utf-8", echo))
     } else {
         let request = read_post_with_error(request).await?;
-        handle(&query, request.body())
+        handle(query, request.into_body()).await
     };
     reply
         .map_err(WebhookError::Protocol)?
