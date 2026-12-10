@@ -45,7 +45,10 @@ pub use server::{ContactChange, OpenWorkCallbackError, OpenWorkEvent, OpenWorkSe
 
 use std::{fmt, sync::Arc};
 
-use crate::kernel::{ApiClient, ApiError, TokenProvider, Transport};
+use crate::{
+    callback::CallbackConfig,
+    kernel::{ApiClient, ApiError, TokenProvider, Transport},
+};
 
 const BASE_URL: &str = "https://qyapi.weixin.qq.com/";
 
@@ -98,6 +101,8 @@ impl OpenWorkConfig {
 }
 
 /// Long-lived application factory with independent provider and suite token sources.
+/// Clones share existing providers and stores; an override affects only its clone.
+#[derive(Clone)]
 pub struct OpenWork {
     corp_id: String,
     suite_id: String,
@@ -159,6 +164,8 @@ impl OpenWork {
         self
     }
 
+    /// Use another token source for this same SuiteID. Use a separate app
+    /// configuration for a different suite identity.
     #[must_use]
     pub fn with_suite_token(mut self, provider: Arc<dyn TokenProvider>) -> Self {
         self.suite = provider;
@@ -220,6 +227,22 @@ impl OpenWork {
             &self.suite_id,
             token,
             aes_key,
+            self.tickets.clone(),
+        )
+    }
+
+    /// Build the suite callback server with independent encrypted credentials
+    /// for the provider challenge and suite POSTs. Uses this app's ticket store.
+    pub fn server_with_callback_configs(
+        &self,
+        provider_challenge: CallbackConfig,
+        suite_events: CallbackConfig,
+    ) -> Result<OpenWorkServer, OpenWorkCallbackError> {
+        OpenWorkServer::from_callback_configs(
+            &self.corp_id,
+            &self.suite_id,
+            provider_challenge,
+            suite_events,
             self.tickets.clone(),
         )
     }

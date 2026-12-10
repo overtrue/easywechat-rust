@@ -7,6 +7,8 @@ use crate::{
     kernel::{ApiError, RetryOptions},
 };
 
+use super::token::API_BASE;
+
 /// The two distinct application access-token protocols.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TokenMode {
@@ -21,6 +23,7 @@ pub struct Config {
     pub(crate) app_id: String,
     pub(crate) secret: Option<String>,
     pub(crate) token_mode: TokenMode,
+    pub(crate) api_base: String,
     pub(crate) retry: Option<RetryOptions>,
     callback: Option<CallbackConfig>,
     require_encryption: bool,
@@ -44,6 +47,7 @@ impl Config {
             app_id,
             secret,
             token_mode: TokenMode::Legacy,
+            api_base: API_BASE.into(),
             retry: None,
             callback: None,
             require_encryption: false,
@@ -66,6 +70,16 @@ impl Config {
     #[must_use]
     pub fn with_token_mode(mut self, mode: TokenMode) -> Self {
         self.token_mode = mode;
+        self
+    }
+
+    /// Use a trusted API base URL for business requests and credential exchanges.
+    /// The default is `https://api.weixin.qq.com/`. Application construction
+    /// validates the HTTPS URL; a path prefix scopes all requests beneath it.
+    /// Browser-facing OAuth URLs still use WeChat's authorization host.
+    #[must_use]
+    pub fn with_api_base(mut self, base: impl Into<String>) -> Self {
+        self.api_base = base.into();
         self
     }
 

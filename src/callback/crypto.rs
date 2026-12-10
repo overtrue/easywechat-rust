@@ -104,6 +104,13 @@ impl CallbackConfig {
         self.encryption.is_some()
     }
 
+    pub(crate) fn uses_receiver(&self, receiver: &str) -> bool {
+        self.encryption.as_ref().is_some_and(|encryption| {
+            encryption.outgoing_receiver == receiver
+                && encryption.incoming_receiver.as_deref().unwrap_or(receiver) == receiver
+        })
+    }
+
     pub(super) fn verify_plain(
         &self,
         signature: &str,

@@ -70,6 +70,10 @@ below summarizes product behavior and does not establish per-method coverage.
   Use `execute_unchecked` to inspect the final response from a non-Pay client
   if WeChat reports an error. Pay has separate v2 and v3 request methods.
 - **Transport.** The default client requires HTTPS and declines redirects.
+  For Official Account or MiniApp, `Config::with_api_base` selects a trusted
+  HTTPS API base, such as [WeChat's disaster-recovery domain](https://developers.weixin.qq.com/doc/oplatform/developers/dev/api/).
+  Business requests and credential exchanges use that base; OAuth browser URLs
+  keep WeChat's authorization host.
   Buffered requests and checked downloads can replay once when WeChat explicitly
   rejects the token and the provider returns a different one. One-shot uploads
   are never replayed. See [retry behavior](#retry-behavior) for transient retry
@@ -97,6 +101,8 @@ below summarizes product behavior and does not establish per-method coverage.
   the POST body; require encryption when the endpoint is configured for it.
   The host application generates and stores OAuth `state` and passes it to the
   state-checking callback method.
+  `OpenWork::server_with_callback_configs` accepts separate provider challenge
+  and suite POST credentials while retaining automatic ticket persistence.
 - **Pay.** Provision an initial trusted certificate or public key. The SDK can
   fetch and decrypt a verified certificate list for rotation; scheduling and
   deploying new trust anchors remain application responsibilities. The [ordinary

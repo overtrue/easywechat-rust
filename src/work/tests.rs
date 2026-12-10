@@ -927,12 +927,13 @@ async fn http_dispatches_all_named_work_event_handlers() {
     }
     let batches = Arc::new(AtomicUsize::new(0));
     let batch_listener = batches.clone();
-    server
-        .callbacks_mut()
-        .on_event("batch_job_result", move |_| {
+    server.callbacks_mut().on_matching(
+        |message| message.get("Event") == Some("batch_job_result"),
+        move |_| {
             batch_listener.fetch_add(1, Ordering::Relaxed);
             Ok(CallbackReply::Continue)
-        });
+        },
+    );
 
     let cases = changes
         .into_iter()
@@ -959,6 +960,7 @@ async fn http_dispatches_all_named_work_event_handlers() {
     for (event, change, expected) in cases {
         let plaintext = serde_json::json!({
             "ToUserName":"corp", "MsgType":"event", "Event":event, "ChangeType":change,
+            "InfoType":"ignored-for-work-events",
         })
         .to_string();
         let envelope = encryptor.encrypt_payload(&plaintext, "nonce", 123).unwrap();
@@ -971,7 +973,13 @@ async fn http_dispatches_all_named_work_event_handlers() {
             envelope.serialize(CallbackFormat::Json).unwrap(),
         )))
         .unwrap();
-        let response = server.serve_http(request).await.unwrap();
+        let response = server
+            .serve_http_with(request, |message| async move {
+                assert_eq!(message.get("Event"), Some(event));
+                Ok(CallbackReply::Acknowledge)
+            })
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),

@@ -571,6 +571,54 @@ async fn fixed_provider_mode_does_not_exchange_tokens_or_permanent_codes() {
 }
 
 #[tokio::test]
+async fn scoped_suite_provider_override_keeps_the_original_app_and_provider_token() {
+    let transport = FixtureTransport::new([
+        fixture("authorization"),
+        fixture("authorization"),
+        json!({"errcode":0}),
+    ]);
+    let original = suite_app(transport.clone()).with_provider_token(fixed("provider-token"));
+    let alternate = original
+        .clone()
+        .with_suite_token(fixed("alternate-suite-token"));
+    for app in [&original, &alternate] {
+        let authorization = app
+            .authorization("authorized-corp", "permanent-code")
+            .await
+            .unwrap();
+        assert_eq!(authorization.corp_id(), "authorized-corp");
+    }
+    alternate
+        .provider_client()
+        .unwrap()
+        .get::<Value>("cgi-bin/service/example", &[])
+        .await
+        .unwrap();
+    for (index, token) in ["suite-token-fixture", "alternate-suite-token"]
+        .into_iter()
+        .enumerate()
+    {
+        request(
+            &transport,
+            index,
+            Method::POST,
+            "/cgi-bin/service/get_auth_info",
+            &[("suite_access_token", token)],
+            Some(json!({"auth_corpid":"authorized-corp","permanent_code":"permanent-code"})),
+        );
+    }
+    request(
+        &transport,
+        2,
+        Method::GET,
+        "/cgi-bin/service/example",
+        &[("provider_access_token", "provider-token")],
+        None,
+    );
+    transport.done();
+}
+
+#[tokio::test]
 async fn authorization_installation_and_permanent_exchange_keep_all_response_fields() {
     let transport = FixtureTransport::new([
         fixture("pre_auth"),
@@ -1161,6 +1209,69 @@ fn callback_server(tickets: Arc<SuiteTicket>) -> OpenWorkServer {
         tickets,
     )
     .unwrap()
+}
+
+#[test]
+fn distinct_callback_credentials_keep_suite_handlers_and_ticket_storage() {
+    use crate::callback::{CallbackError, Encryptor};
+
+    let application = app(FixtureTransport::new([]));
+    let provider_key = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
+    let provider =
+        CallbackConfig::new("provider-token", Some(provider_key), "provider-corp").unwrap();
+    let suite = CallbackConfig::new(CALLBACK_TOKEN, Some(AES_KEY), "suite-fixture").unwrap();
+    let wrong_receiver = suite.clone().with_incoming_receiver("wrong").unwrap();
+    assert!(matches!(
+        application.server_with_callback_configs(provider.clone(), wrong_receiver),
+        Err(OpenWorkCallbackError::Callback(
+            CallbackError::InvalidConfiguration
+        ))
+    ));
+    assert!(matches!(
+        application.server_with_callback_configs(suite.clone(), provider.clone()),
+        Err(OpenWorkCallbackError::Callback(
+            CallbackError::InvalidConfiguration
+        ))
+    ));
+
+    let mut server = application
+        .server_with_callback_configs(provider.clone(), suite)
+        .unwrap();
+    let challenge = Encryptor::from_config(provider)
+        .unwrap()
+        .encrypt_payload("verify +/=", "fixture-nonce", 1_700_000_000)
+        .unwrap();
+    let query = CallbackQuery {
+        echostr: Some(challenge.ciphertext),
+        msg_signature: Some(challenge.signature),
+        timestamp: Some(challenge.timestamp.to_string()),
+        nonce: Some(challenge.nonce),
+        ..CallbackQuery::default()
+    };
+    assert_eq!(server.serve(&query, &[]).unwrap().body, "verify +/=");
+
+    let store = application.suite_tickets().clone();
+    server.on_event_reply(OpenWorkEvent::SuiteTicket, move |message| {
+        assert_eq!(
+            message.get("SuiteTicket"),
+            Some(store.get()?.expose_secret())
+        );
+        Ok(crate::callback::CallbackReply::Response(
+            crate::callback::CallbackResponse {
+                status: 202,
+                content_type: "text/plain",
+                body: "ticket-handler".into(),
+            },
+        ))
+    });
+    let (query, body) = callback("suite_ticket");
+    let reply = server.serve(&query, &body).unwrap();
+    assert_eq!(reply.status, 202);
+    assert_eq!(reply.body, "ticket-handler");
+    assert_eq!(
+        application.suite_tickets().get().unwrap().expose_secret(),
+        "pushed-ticket-fixture"
+    );
 }
 
 #[tokio::test]

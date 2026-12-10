@@ -101,6 +101,84 @@ async fn global_retry_applies_to_business_calls_but_not_credential_or_login_exch
     }
 }
 
+#[tokio::test]
+async fn configured_api_base_scopes_account_credentials_login_and_business_requests() {
+    use crate::mini_app::MiniApp;
+
+    let transport = FixtureTransport::new(&[
+        r#"{"access_token":"oa-token","expires_in":7200}"#,
+        r#"{"errcode":0}"#,
+        r#"{"openid":"open","session_key":"tiihtNczf5v6AKRyjwEUhQ=="}"#,
+        r#"{"access_token":"mini-token","expires_in":7200}"#,
+        r#"{"phone_info":{"phoneNumber":"012345"}}"#,
+    ]);
+    let config = Config::new("oa", Some("oa-secret".into()))
+        .unwrap()
+        .with_api_base("https://wechat-gateway.example/proxy");
+    let official = OfficialAccount::from_config(config)
+        .unwrap()
+        .with_transport(transport.clone())
+        .unwrap();
+    let mini_app = MiniApp::from_config(
+        Config::new("mini", Some("mini-secret".into()))
+            .unwrap()
+            .with_api_base("https://wechat-gateway.example/proxy"),
+    )
+    .unwrap()
+    .with_transport(transport.clone())
+    .unwrap();
+
+    assert_eq!(
+        official.client().get::<Value>("/../outside", &[]).await,
+        Err(ApiError::InvalidRequest)
+    );
+    official
+        .client()
+        .get::<Value>("/cgi-bin/user/get", &[])
+        .await
+        .unwrap();
+    mini_app.code_to_session("login-code").await.unwrap();
+    mini_app.get_phone_number("phone-code").await.unwrap();
+
+    let requests = transport.requests();
+    assert_eq!(requests.len(), 5);
+    for (request, path) in requests.iter().zip([
+        "/proxy/cgi-bin/token",
+        "/proxy/cgi-bin/user/get",
+        "/proxy/sns/jscode2session",
+        "/proxy/cgi-bin/token",
+        "/proxy/wxa/business/getuserphonenumber",
+    ]) {
+        assert_eq!(request.url.scheme(), "https");
+        assert_eq!(request.url.host_str(), Some("wechat-gateway.example"));
+        assert_eq!(request.url.path(), path);
+    }
+    assert_eq!(query(&requests[0])["secret"], "oa-secret");
+    assert_eq!(query(&requests[1])["access_token"], "oa-token");
+    assert_eq!(query(&requests[2])["secret"], "mini-secret");
+    assert!(!query(&requests[2]).contains_key("access_token"));
+    assert_eq!(query(&requests[3])["secret"], "mini-secret");
+    assert_eq!(query(&requests[4])["access_token"], "mini-token");
+
+    for invalid_url in [
+        "http://wechat-gateway.example/",
+        "https://private-user@wechat-gateway.example/",
+        "https://wechat-gateway.example/?token=private",
+    ] {
+        let config = Config::new("app", Some("secret".into()))
+            .unwrap()
+            .with_api_base(invalid_url);
+        assert_eq!(
+            OfficialAccount::from_config(config.clone()).unwrap_err(),
+            ApiError::InvalidConfiguration
+        );
+        assert!(matches!(
+            MiniApp::from_config(config),
+            Err(ApiError::InvalidConfiguration)
+        ));
+    }
+}
+
 #[async_trait::async_trait]
 impl Transport for FixtureTransport {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, ApiError> {

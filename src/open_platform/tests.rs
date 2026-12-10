@@ -248,7 +248,16 @@ fn json_platform_server_only_persists_tickets_with_the_ticket_info_type() {
     use crate::callback::Encryptor;
 
     let app = platform();
-    let server = app.server_with_format(CallbackFormat::Json);
+    let mut server = app.server_with_format(CallbackFormat::Json);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let listener_calls = Arc::clone(&calls);
+    server.on_matching(
+        |message| message.get("InfoType") == Some("component_verify_ticket"),
+        move |_| {
+            listener_calls.fetch_add(1, Ordering::Relaxed);
+            Ok(crate::callback::CallbackReply::Continue)
+        },
+    );
     let encryptor = Encryptor::from_config(app.callback.clone()).unwrap();
     for (event_field, expected) in [("Event", None), ("InfoType", Some("json-ticket"))] {
         let plaintext = json!({
@@ -270,6 +279,10 @@ fn json_platform_server_only_persists_tickets_with_the_ticket_info_type() {
             "success"
         );
         assert_eq!(app.tickets.get(app.app_id()).unwrap().as_deref(), expected);
+        assert_eq!(
+            calls.load(Ordering::Relaxed),
+            usize::from(expected.is_some())
+        );
     }
 }
 

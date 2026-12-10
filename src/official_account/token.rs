@@ -182,14 +182,11 @@ impl AccountCore {
         override_provider: Option<Arc<dyn TokenProvider>>,
         transport: Option<Arc<dyn Transport>>,
     ) -> Result<Self, ApiError> {
-        let make_client = || {
-            let client = ApiClient::new(API_BASE)?;
-            Ok::<_, ApiError>(match &transport {
-                Some(t) => client.with_transport(t.clone()),
-                None => client,
-            })
-        };
-        let raw = Arc::new(make_client()?);
+        let client = ApiClient::new(&config.api_base)?;
+        let raw = Arc::new(match transport {
+            Some(transport) => client.with_transport(transport),
+            None => client,
+        });
         let direct = |mode| {
             config
                 .secret

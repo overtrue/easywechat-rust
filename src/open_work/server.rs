@@ -133,19 +133,35 @@ impl OpenWorkServer {
         aes_key: &str,
         tickets: Arc<dyn SuiteTicketStore>,
     ) -> Result<Self, OpenWorkCallbackError> {
-        super::require_config(&[provider_corp_id, suite_id, token, aes_key])?;
+        Self::from_callback_configs(
+            provider_corp_id,
+            suite_id,
+            CallbackConfig::new(token, Some(aes_key), provider_corp_id)?,
+            CallbackConfig::new(token, Some(aes_key), suite_id)?,
+            tickets,
+        )
+    }
+
+    /// Use separate encrypted callback credentials. The challenge config must
+    /// use the provider CorpID; the POST config must use the SuiteID.
+    pub fn from_callback_configs(
+        provider_corp_id: &str,
+        suite_id: &str,
+        provider_challenge: CallbackConfig,
+        suite_events: CallbackConfig,
+        tickets: Arc<dyn SuiteTicketStore>,
+    ) -> Result<Self, OpenWorkCallbackError> {
+        super::require_config(&[provider_corp_id, suite_id])?;
+        if !provider_challenge.uses_receiver(provider_corp_id)
+            || !suite_events.uses_receiver(suite_id)
+        {
+            return Err(CallbackError::InvalidConfiguration.into());
+        }
         Ok(Self {
             suite_id: suite_id.to_owned(),
-            suite: CallbackServer::new(
-                CallbackConfig::new(token, Some(aes_key), suite_id)?,
-                CallbackFormat::Xml,
-            )
-            .encrypted_only()
-            .with_challenge_config(CallbackConfig::new(
-                token,
-                Some(aes_key),
-                provider_corp_id,
-            )?)?,
+            suite: CallbackServer::new(suite_events, CallbackFormat::Xml)
+                .encrypted_only()
+                .with_challenge_config(provider_challenge)?,
             tickets,
             handlers: Vec::new(),
         })

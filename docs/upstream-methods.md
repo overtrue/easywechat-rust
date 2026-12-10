@@ -42,7 +42,7 @@ Evidence in [`mini_app/tests.rs`](../src/mini_app/tests.rs):
 | `Application::getAccessToken` | `MiniApp::token_provider` / `access_token`; legacy unless configured otherwise. | M1 |
 | `Application::setAccessToken` | `MiniApp::with_token_provider`; it does not replace direct login credentials. | M2, M3 |
 | `Application::getUtils` | Call `MiniApp` methods directly. | M2–M4 |
-| `Application::createClient` | `MiniApp::client` supplies the token-aware API client. Nonzero `errcode` takes precedence; a non-null `error` alone fails. Use `execute_unchecked` to read the final error response. | M5 |
+| `Application::createClient` | `MiniApp::client` supplies the token-aware API client. Nonzero `errcode` takes precedence; a non-null `error` alone fails. Use `execute_unchecked` to read the final error response. `Config::with_api_base` selects a trusted HTTPS API base. | M5; [`configured_api_base_scopes_account_credentials_login_and_business_requests`](../src/official_account/protocol_tests.rs) (exact MiniApp login, token and phone lookup targets) |
 | `Application::getRetryStrategy` | `Config::with_retry` and `ApiClient::retry_using`; no strategy getter. Token replay uses exact `40014`/`42001` values and requires a different token. See [retry behavior](upstream.md#retry-behavior). | M5 and `global_retry_applies_to_business_calls_but_not_credential_or_login_exchanges` in [shared protocol tests](../src/official_account/protocol_tests.rs) |
 | `Utils::__construct` | Utility methods belong to `MiniApp`. | M2–M4 |
 | `Utils::codeToSession` | `MiniApp::code_to_session`; same GET and query, with a typed `Session` and `raw()` for extra fields. Rust also validates the session key and supports the delegated endpoint. | M2, M7; [delegated login tests](../src/open_platform/tests.rs) |
@@ -82,7 +82,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `Application::getTicket` | `OfficialAccount::js_api_ticket`; refresh explicitly with `refresh_js_api_ticket`. | O6 |
 | `Application::setTicket` | `OfficialAccount::with_ticket_provider`. | O6 |
 | `Application::getUtils` | Call `OfficialAccount::js_sdk_config` directly. | O6 |
-| `Application::createClient` | `OfficialAccount::client`; token-aware endpoint client. | O3 |
+| `Application::createClient` | `OfficialAccount::client`; token-aware endpoint client. `Config::with_api_base` selects a trusted HTTPS API base. | O3; [`configured_api_base_scopes_account_credentials_login_and_business_requests`](../src/official_account/protocol_tests.rs) (token and business requests use the same configured HTTPS base and stay under its path prefix) |
 | `Application::getRetryStrategy` | `Config::with_retry` / `ApiClient::retry_using`; exact credential errors and independent transient budget. | O3, [retry table](upstream.md#retry-behavior) |
 | `Account::__construct` | `Config::new` and `Config::with_callback`. | O1, O4 |
 | `Account::getAppId` | `Config::app_id` / `OfficialAccount::app_id`. | O1 |
@@ -174,7 +174,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Server::handlePartyDeleted` | `on_event(WorkEvent::PartyDeleted, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::handleBatchJobsFinished` | `on_event(WorkEvent::BatchJobsFinished, ...)`. | W6 (verified HTTP dispatch) |
 | `Server::addMessageListener` | `callbacks_mut().on_message`. | W6 (bot HTTP fixture calls the text listener only after verification and returns its encrypted stream reply) |
-| `Server::addEventListener` | `callbacks_mut().on_event`. | W6 (generic `batch_job_result` listener over HTTP) |
+| `Server::addEventListener` | `callbacks_mut().on_matching` with `message.get("Event")` to match Work's wire field exactly. The shared `on_event` also recognizes fields from other products. | W6 (`batch_job_result` dispatch over HTTP when a different `InfoType` is also present) |
 | `Server::getRequestMessage` | `webhook::read_post` preserves the raw HTTP request; `WorkServer::decode` verifies and decrypts its callback. | W5 (byte-for-byte equality after collecting a signed XML request, then verified decoding using the retained query and body) |
 | `Server::getDecryptedMessage` | `WorkServer::decode`; exact receiver and authenticated fields only. | W5, W6 |
 | `Utils::__construct` | Utility methods belong to `Work`. | — |
@@ -215,9 +215,9 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `Application::getAccessToken`, `getComponentAccessToken` | `OpenPlatform::component_access_token` returns the component-scoped provider. | C2 |
 | `Application::setComponentAccessToken` | `OpenPlatform::with_component_provider`. | C2 |
 | `Application::getAuthorization` | `OpenPlatform::authorization`: `api_query_auth`, atomic storage of a new refresh credential, typed fields plus full checked response in `Authorization::value`. | C2, C3 |
-| `Application::refreshAuthorizerToken` | `refresh_authorizer_token_with_response` returns full checked JSON and rotates stored credentials. `refresh_authorizer_token` returns the provider. | C3 |
+| `Application::refreshAuthorizerToken` | `refresh_authorizer_token_with_response` returns full checked JSON and rotates stored credentials. `refresh_authorizer_token` returns the provider. The argument seeds an empty store; use `replace_authorizer_refresh_token` for an out-of-band reauthorization. | C3 |
 | `Application::createPreAuthorizationCode` | `pre_authorization_code`: `api_create_preauthcode`, positive expiry, checked full response in `PreAuthorizationCode::value`. | C4 |
-| `Application::createPreAuthorizationUrl` | `pre_authorization_url[_with_query]` for an existing code and `create_pre_authorization_url` to fetch it first. Reserved query keys cannot be overridden. | C4 (component-token code fetch, encoded callback and URL builder) |
+| `Application::createPreAuthorizationUrl` | `create_pre_authorization_url` fetches a code and builds the URL with typed options. For extra parameters such as `biz_appid`, fetch the code with `pre_authorization_code` and pass it to `pre_authorization_url_with_query`. Reserved query keys cannot be overridden. | C4 (component-token code fetch, encoded callback and URL builder) |
 | `Application::getOAuth` | `OpenPlatform::oauth` for direct OAuth; `authorizer_oauth` for component exchange. Scope, redirect and state are caller inputs. | C4 |
 | `Application::getOfficialAccountWithRefreshToken` | `official_account_with_refresh_token`; lazy refreshing provider. | C5 |
 | `Application::getOfficialAccountWithAccessToken` | `official_account_with_access_token`; fixed provider. | C4, C5 |
@@ -226,7 +226,7 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `Application::getMiniAppWithAccessToken` | `mini_app_with_access_token`; fixed provider. | C5 |
 | `Application::getMiniApp` | `mini_app(app_id, provider)` uses the injected provider for business requests and the component token for delegated login code exchange. | C5 (direct factory call and credential separation) |
 | `Application::createClient` | `OpenPlatform::client` uses `component_access_token`; `.execute_unchecked` recovers final error bodies. | C2 |
-| `Application::getAuthorizerAccessToken` | `authorizer_provider(...).token().await`; versioned refresh credential store. | C3 |
+| `Application::getAuthorizerAccessToken` | `authorizer_provider(...).token().await`; versioned refresh credential store. The stored credential takes precedence over the seed; use `replace_authorizer_refresh_token` for an out-of-band reauthorization. | C3 |
 | `Authorization::getAppId`, `getAccessToken`, `getRefreshToken` | `Authorization::app_id`, `access_token`, `refresh_token`. | C2 |
 | `AuthorizerAccessToken::__construct`, `getAppId` | PHP holds a fixed token and app ID; Rust uses `FixedToken` plus the delegated app ID. The Rust type named `AuthorizerAccessToken` is refreshable. | C5 (construction) |
 | `AuthorizerAccessToken::getToken`, `__toString` | `TokenProvider::token` and explicit `Token::expose_secret`; no implicit cast. | C5 |
@@ -238,7 +238,7 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `Server::__construct`, `serve` | `OpenPlatform::server` or standalone `CallbackServer::new(...).encrypted_only()`, then `serve_http`, `serve_http_with` or `serve`. Signed plaintext challenge, encrypted POST. | C1 (signed HTTP GET challenge and ticket POST); [shared async handler test](../src/callback/tests.rs) |
 | `Server::handleAuthorized`, `handleUnauthorized`, `handleAuthorizeUpdated` | `handle_callback` classifies exact `InfoType` values. Register `on_matching` when using the lower-level server. | C1 (classification and HTTP dispatch to exactly the corresponding listener) |
 | `Server::withDefaultVerifyTicketHandler` | Built-in server handler persists verified tickets before running user handlers. Use a standalone server to own policy. | C1 (invalid signature does not persist; valid HTTP delivery persists before dispatch) |
-| `Server::handleVerifyTicketRefreshed` | `on_event("component_verify_ticket", ...)` or an exact `InfoType` predicate. | C1 |
+| `Server::handleVerifyTicketRefreshed` | `on_matching` with `message.get("InfoType") == Some("component_verify_ticket")`, matching the ticket store's event rule. | C1 (`json_platform_server_only_persists_tickets_with_the_ticket_info_type`: neither storage nor the exact listener accepts a ticket named only in `Event`) |
 | `Server::getRequestMessage` | `webhook::read_post` preserves raw request bytes for `OpenPlatform::handle_callback`. | C1 (byte-for-byte equality with the signed XML fixture, then signature verification, decryption and ticket storage using the retained query and body) |
 | `Server::getDecryptedMessage` | `CallbackServer::decode`; authenticated inner fields only. `handle_callback` also validates typed event fields. | C1 |
 | `VerifyTicket::__construct`, `getKey`, `setKey` | `MemoryTicketStore::default` or caller store; keyed by component ID with no PHP cache-key format. | C2 (store operations) |
@@ -268,18 +268,18 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `Account::getProviderSecret`, `getSuiteSecret` | Credentials held by their respective providers; no getters. | S1 (scope) |
 | `Account::getToken`, `getAesKey` | Callback settings stay private. | S5 (use) |
 | `Application::getAccount`, `setAccount` | Typed config and ID accessors; rebuild to replace identities. | S5 (configuration) |
-| `Application::getEncryptor`, `setEncryptor` | Provider `CallbackConfig`; standalone `CallbackServer::with_challenge_config` permits a different challenge key. | S5, [shared receiver test](../src/callback/tests.rs) `open_work_suite_post_and_provider_challenge_use_separate_credentials` |
-| `Application::getSuiteEncryptor`, `setSuiteEncryptor` | Suite `CallbackConfig`; a standalone server can use independent POST and challenge credentials. | S5, same shared receiver test |
+| `Application::getEncryptor`, `setEncryptor` | Provider `CallbackConfig` in `OpenWork::server_with_callback_configs` or `OpenWorkServer::from_callback_configs`; the challenge is bound to the provider CorpID. | [`distinct_callback_credentials_keep_suite_handlers_and_ticket_storage`](../src/open_work/tests.rs) (provider key verifies the challenge, swapped configs are rejected) |
+| `Application::getSuiteEncryptor`, `setSuiteEncryptor` | Suite `CallbackConfig` in the same constructors; the POST and reply use the configured SuiteID. | Same test (suite fixture verifies, stores the ticket and dispatches the registered handler using credentials different from the challenge) |
 | `Application::getServer`, `setServer` | `OpenWork::server`; mount a caller-owned route to replace it. | S5 (factory) |
 | `Application::getProviderAccessToken`, `setProviderAccessToken` | `provider_access_token`, `with_provider_token`. | S1 |
 | `Application::getSuiteAccessToken`, `setSuiteAccessToken` | `suite_access_token`, `with_suite_token`. | S1, S2, S3 |
 | `Application::getSuiteTicket`, `setSuiteTicket` | `suite_tickets`, configuration `with_suite_tickets`, or a custom `OpenWorkServer` ticket store. | S1 (injected store shared by the HTTP callback and the suite token request), S5 |
-| `Application::getAuthorization` | `OpenWork::authorization` uses `POST /cgi-bin/service/get_auth_info`; `authorization_v2` uses the current path. Both preserve response fields and check corp ID, using the app's suite token. | S2 |
-| `Application::getAuthorizerAccessToken` | `OpenWork::authorizer_access_token` or standalone `AuthorizerAccessToken::new` with a suite provider. | S1, S5 |
+| `Application::getAuthorization` | `OpenWork::authorization` uses `POST /cgi-bin/service/get_auth_info`; `authorization_v2` uses the current path. Both preserve response fields and check corp ID. For an explicit token source for the same suite, use `app.clone().with_suite_token(provider)` before creating any suite-scoped helper. | S2; [`scoped_suite_provider_override_keeps_the_original_app_and_provider_token`](../src/open_work/tests.rs) asserts both clones use their own suite token and retain the same provider token. |
+| `Application::getAuthorizerAccessToken` | `OpenWork::authorizer_access_token` uses the app's suite provider. `AuthorizerAccessToken::new` takes an explicit provider for standalone use. | S1, S5 |
 | `Application::createClient` | `OpenWork::provider_client`; uses `provider_access_token`. | S1 |
-| `Application::getAuthorizerClient` | `OpenWork::authorized_corp(...).client()`. Retain its instance for cache reuse. | S1 |
-| `Application::getJsApiTicket` | `AuthorizedCorp::js_sdk`; separate corporate and agent cache scopes. | S4 |
-| `Application::getOAuth`, `getCorpOAuth` | `OpenWork::oauth`, `corp_oauth`; both use a suite credential, with separate URL identity modes. Use `with_current_identity_endpoint` to select the current wire path. | S3 |
+| `Application::getAuthorizerClient` | `OpenWork::authorized_corp(...).client()` uses the configured suite provider to obtain a corp credential. Retain the corp instance for cache reuse. | S1 |
+| `Application::getJsApiTicket` | `AuthorizedCorp::js_sdk`; corporate and agent ticket caches are scoped to the authorized corp client. | S4 |
+| `Application::getOAuth`, `getCorpOAuth` | `OpenWork::oauth`, `corp_oauth`; both use the app's suite credential, with separate URL identity modes. Build a separate `OpenWork` for a different SuiteID. Use `with_current_identity_endpoint` to select the current wire path. | S3 |
 | `Authorization::getAppId` | `Authorization::corp_id`; `value` retains the checked envelope. | S2 |
 | `AuthorizerAccessToken::__construct` | `AuthorizerAccessToken::new` or an app factory; fixed mode uses `AuthorizedCorp::from_token_provider` and `FixedToken`. | S1 |
 | `AuthorizerAccessToken::getCorpId` | `AuthorizerAccessToken::corp_id`. | S1 (on wire) |
@@ -305,7 +305,7 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `Server::handlePartyCreated`, `handlePartyUpdated`, `handlePartyDeleted` | `on_event[_reply]` with `ContactChanged` and `PartyCreated`, `PartyUpdated`, `PartyDeleted`, respectively. | S7 |
 | `Server::handleUserTagUpdated` | `on_event[_reply]` with `ContactChanged(UserTagUpdated)`. | S7 |
 | `Server::handleShareAgentChanged`, `handleResetPermanentCode` | `on_event[_reply]` with `ShareAgentChanged`, `ResetPermanentCode`. Permanent-code persistence is caller policy. | S7 |
-| `Server::handleChangeAppAdmin` | `ChangeAppAdmin` classifier; use a handler on `AuthorizedCorp::callback_server` for the corp-receiver data callback. | S5 (encrypted delivery and dispatch), S6 (classification) |
+| `Server::handleChangeAppAdmin` | `ChangeAppAdmin` classifier and a handler on `AuthorizedCorp::callback_server`. WeCom [delivers this event to the data callback URL](https://developer.work.weixin.qq.com/document/path/95038), with the authorized corporation as the encrypted receiver. | S5 (encrypted delivery and dispatch), S6 (classification) |
 | `Server::getRequestMessage` | `webhook::read_post` preserves the raw request for `OpenWorkServer::decode`. | S5 (byte-for-byte equality with the signed suite-ticket XML, followed by verified decoding and ticket storage from the retained query and body) |
 | `Server::getDecryptedMessage` | `OpenWorkServer::decode` verifies inner fields and persists valid suite tickets. | S5 |
 | `SuiteAccessToken::__construct`, `getToken` | `SuiteAccessToken::new` with an explicit store, `TokenProvider::token`; no request if the ticket is missing. | S1 |
