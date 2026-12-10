@@ -883,10 +883,10 @@ mod tests {
             (
                 Method::PATCH,
                 RequestOptions::default()
-                    .json(&json!({"name":"A & B"}))
+                    .json(&json!({"sub_appid":"wx-fixture"}))
                     .unwrap(),
                 Some("application/json"),
-                r#"{"name":"A & B"}"#,
+                r#"{"sub_appid":"wx-fixture"}"#,
             ),
             (
                 Method::DELETE,

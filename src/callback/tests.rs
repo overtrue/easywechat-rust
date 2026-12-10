@@ -759,7 +759,8 @@ fn invalid_configuration_and_reply_return_redacted_errors() {
     )
     .contains("secret"));
     let credentials = config("private-id");
+    let encryptor = Encryptor::from_config(credentials.clone()).unwrap();
     for sensitive in ["private-id", KEY, TOKEN] {
-        assert!(!format!("{credentials:?}").contains(sensitive));
+        assert!(!format!("{credentials:?} {encryptor:?}").contains(sensitive));
     }
 }

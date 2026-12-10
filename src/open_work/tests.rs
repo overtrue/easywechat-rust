@@ -619,6 +619,67 @@ async fn scoped_suite_provider_override_keeps_the_original_app_and_provider_toke
 }
 
 #[tokio::test]
+async fn independent_apps_with_the_same_ids_do_not_share_credential_caches() {
+    let sources = ["first", "second"];
+    let transport = FixtureTransport::new(sources.into_iter().flat_map(|source| {
+        [
+            json!({"provider_access_token": format!("{source}-provider"), "expires_in":7200}),
+            json!({"suite_access_token": format!("{source}-suite"), "expires_in":7200}),
+            json!({"access_token": format!("{source}-corp"), "expires_in":7200}),
+        ]
+    }));
+    let apps = sources.map(|source| {
+        let application = app(transport.clone());
+        application
+            .suite_tickets()
+            .set(source, Duration::from_secs(1800))
+            .unwrap();
+        let corp = application
+            .authorized_corp("authorized-corp", "permanent-code")
+            .unwrap();
+        (source, application, corp)
+    });
+
+    for _ in 0..2 {
+        for (source, app, corp) in &apps {
+            for (provider, name) in [
+                (app.provider_access_token(), "provider"),
+                (app.suite_access_token(), "suite"),
+                (corp.access_token(), "corp"),
+            ] {
+                assert_eq!(
+                    provider.token().await.unwrap().expose_secret(),
+                    format!("{source}-{name}")
+                );
+            }
+        }
+    }
+    for (index, source) in sources.into_iter().enumerate() {
+        request(
+            &transport,
+            3 * index + 1,
+            Method::POST,
+            "/cgi-bin/service/get_suite_token",
+            &[],
+            Some(
+                json!({"suite_id":"suite-fixture","suite_secret":"suite-secret","suite_ticket":source}),
+            ),
+        );
+        let token = format!("{source}-suite");
+        request(
+            &transport,
+            3 * index + 2,
+            Method::POST,
+            "/cgi-bin/service/get_corp_token",
+            &[("suite_access_token", &token)],
+            Some(json!({"auth_corpid":"authorized-corp","permanent_code":"permanent-code"})),
+        );
+    }
+    assert_eq!(transport.count(), 6);
+    transport.done();
+}
+
+#[tokio::test]
 async fn authorization_installation_and_permanent_exchange_keep_all_response_fields() {
     let transport = FixtureTransport::new([
         fixture("pre_auth"),

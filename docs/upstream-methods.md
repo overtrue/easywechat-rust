@@ -3,12 +3,13 @@
 Baseline: [EasyWeChat 6.20.0, `314b4f5`](https://github.com/w7corp/easywechat/tree/314b4f5b4b32f95b0ebd8beef4fa82cd20658910).
 The tables identify the Rust call, the applicable offline evidence, and any
 differences. An adapter or a generic HTTP call does not imply identical PHP
-object semantics. A dash means there is no dedicated offline test for that row.
-Tests listed here do not establish live compatibility with WeChat.
+object semantics. Where behavior belongs to the host or has no SDK equivalent,
+the row identifies that boundary instead of claiming test parity. Tests listed
+here do not establish live compatibility with WeChat.
 
 The inventory covers 299 public method declarations across the six product
 directories (MiniApp 16, Official Account 40, Work 52, Open Platform 57,
-OpenWork 84, Pay 50), and 194 in the Kernel implementations and traits,
+OpenWork 84, Pay 50), and 195 in the Kernel implementations and traits,
 including the anonymous mock wrapper and the abstract `createClient` hook.
 Equivalent methods on interfaces and
 inherited methods refer back to their implementation rows.
@@ -38,7 +39,7 @@ Evidence in [`mini_app/tests.rs`](../src/mini_app/tests.rs):
 | `Application::getEncryptor` | `Config::with_callback` creates validated `CallbackConfig` internally, or construct `CallbackConfig::new` directly. | M6 |
 | `Application::setEncryptor` | `MiniApp::with_callback_config` supplies validated credentials and the receiver ID. | M6 (signed XML over HTTP with a component receiver distinct from the MiniApp ID; encryption-required mode rejects plaintext) |
 | `Application::getServer` | `MiniApp::server` (XML) / `server_with_format` (explicit XML or JSON). | M6 (XML callback and signed JSON event dispatch through `serve_http`, each returning `200 success`) |
-| `Application::setServer` | Mount a caller-owned handler in the HTTP framework. No application slot for a replacement server. | — |
+| `Application::setServer` | Mount a caller-owned HTTP handler and pass its requests to the chosen callback server. No application-level service slot. | M6 (`miniapp_callback_override_accepts_the_component_receiver_over_http` serves the route with the caller's callback configuration) |
 | `Application::getAccessToken` | `MiniApp::token_provider` / `access_token`; legacy unless configured otherwise. | M1 |
 | `Application::setAccessToken` | `MiniApp::with_token_provider`; it does not replace direct login credentials. | M2, M3 |
 | `Application::getUtils` | Call `MiniApp` methods directly. | M2–M4 |
@@ -74,7 +75,7 @@ Evidence in [`official_account/protocol_tests.rs`](../src/official_account/proto
 | `Application::getEncryptor` | `Config::with_callback` or `CallbackConfig::new`. | O4 |
 | `Application::setEncryptor` | `OfficialAccount::with_callback_config`, including a delegated receiver. | O4 |
 | `Application::getServer` | `OfficialAccount::server` / `server_with_format`. | O4 |
-| `Application::setServer` | Mount a caller-owned handler in the HTTP framework. | — |
+| `Application::setServer` | The host mounts and owns the callback handler. It can use the configured server or assemble its own with `CallbackServer::new`. | O4 (standalone protocol decoding and passive replies with caller-controlled dispatch); [HTTP adapter doctest](../src/webhook.rs) |
 | `Application::getAccessToken` | `OfficialAccount::token_provider` / `access_token`. `from_config` defaults to legacy; the backwards-compatible `new` defaults to stable. | O1, O2 |
 | `Application::setAccessToken` | `OfficialAccount::with_token_provider`. | O2 |
 | `Application::setOAuthFactory` | Configure `with_oauth_component` / `with_transport`, or own the OAuth flow in the host application. No dynamic provider factory. | O5 |
@@ -135,7 +136,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Account::getAesKey` | Input to `with_callback`; no getter. | W5 (use) |
 | `AccessToken::__construct` | `work::AccessTokenProvider::new(corp_id, secret)` with optional `with_transport`. | W1 (standalone provider sends the supplied credentials to `GET /cgi-bin/gettoken` once and caches the result) |
 | `AccessToken::getKey` | Per-instance cache; no string key. | W1 (reuse) |
-| `AccessToken::setKey` | Inject a provider to manage external cache keys. | — |
+| `AccessToken::setKey` | Use `Work::with_token_provider` to inject a provider with a caller-owned key policy. | W1 (`overrides_do_not_replace_direct_credentials`: injected provider supplies the API request token while the direct provider still uses its own credential); storage key format belongs to the provider. |
 | `AccessToken::getToken` | `TokenProvider::token` / `Work::access_token`. | W1 |
 | `AccessToken::toQuery` | `ApiClient::with_token` attaches the query value. | W1 |
 | `AccessToken::refresh` | `AccessTokenProvider::refresh` via `direct_token_provider` calls `GET /cgi-bin/gettoken` even when the cached token is valid and replaces it on success. | W1 (explicit refresh and subsequent cache hit) |
@@ -144,7 +145,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Application::getEncryptor` | Standalone `callback::Encryptor::new` or `from_config`. | W6, [callback tests](../src/callback/tests.rs) `incoming_receiver_override_is_exact_and_does_not_change_reply_receiver` |
 | `Application::setEncryptor` | Supply callback credentials or construct a standalone `CallbackServer::work`. | W5 |
 | `Application::getServer` | `Work::configured_server` / `server` with explicit format. | W5, W6 |
-| `Application::setServer` | Mount a caller-owned handler in the HTTP framework. | — |
+| `Application::setServer` | The host mounts a `WorkServer` or a custom handler, with no application-level replacement slot. | W6 (`http_dispatches_all_named_work_event_handlers`: host supplies the async handler and receives Work's `SUCCESS` ACK) |
 | `Application::getAccessToken` | `Work::access_token` / `direct_token_provider`. The latter returns only the direct provider. | W1 |
 | `Application::setAccessToken` | `Work::with_token_provider`. | W1 |
 | `Application::getUtils` | JS-SDK helpers belong to `Work`. | W2 |
@@ -177,7 +178,7 @@ Evidence in [`work/tests.rs`](../src/work/tests.rs):
 | `Server::addEventListener` | `callbacks_mut().on_matching` with `message.get("Event")` to match Work's wire field exactly. The shared `on_event` also recognizes fields from other products. | W6 (`batch_job_result` dispatch over HTTP when a different `InfoType` is also present) |
 | `Server::getRequestMessage` | `webhook::read_post` preserves the raw HTTP request; `WorkServer::decode` verifies and decrypts its callback. | W5 (byte-for-byte equality after collecting a signed XML request, then verified decoding using the retained query and body) |
 | `Server::getDecryptedMessage` | `WorkServer::decode`; exact receiver and authenticated fields only. | W5, W6 |
-| `Utils::__construct` | Utility methods belong to `Work`. | — |
+| `Utils::__construct` | JS-SDK utility methods are on the existing `Work` instance. | W2 (`generated_agent_js_sdk_config_matches_independent_signature_and_wire_fields` invokes the helper on the constructed `Work`) |
 | `Utils::buildJsSdkConfig` | `Work::build_js_sdk_config`; `beta` is explicit. | W2 (independent SHA-1 using the fixture ticket and the returned nonce, timestamp and fragment-free URL; exact JSON fields) |
 | `Utils::buildJsSdkAgentConfig` | `Work::build_js_sdk_agent_config`; its deterministic signer is `agent_config_signature`. | W2 (direct call with a fixed agent ticket; independent SHA-1 from the returned nonce, timestamp and fragment-free URL; exact JSON fields), W3 |
 
@@ -211,7 +212,7 @@ Evidence in [`open_platform/tests.rs`](../src/open_platform/tests.rs):
 | `Application::setVerifyTicket` | `OpenPlatform::with_ticket_store`. | C2 |
 | `Application::getEncryptor`, `setEncryptor` | Component crypto is part of `OpenPlatform::server`; standalone `CallbackServer` with a caller-owned config is the alternative to a replacement service. | C1; no app getter/setter |
 | `Application::getServer` | `OpenPlatform::server` / `server_with_format`; built-in ticket persistence. | C1 (XML and JSON) |
-| `Application::setServer` | Mount a host-owned callback handler. | — |
+| `Application::setServer` | The host chooses the HTTP route and can supply its own `CallbackServer` or register handlers on the configured server. | C1 (`server_persists_ticket_before_user_handlers`: the configured server registered by the host dispatches its caller-provided handler after ticket verification and storage) |
 | `Application::getAccessToken`, `getComponentAccessToken` | `OpenPlatform::component_access_token` returns the component-scoped provider. | C2 |
 | `Application::setComponentAccessToken` | `OpenPlatform::with_component_provider`. | C2 |
 | `Application::getAuthorization` | `OpenPlatform::authorization`: `api_query_auth`, atomic storage of a new refresh credential, typed fields plus full checked response in `Authorization::value`. | C2, C3 |
@@ -285,7 +286,7 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `AuthorizerAccessToken::getCorpId` | `AuthorizerAccessToken::corp_id`. | S1 (on wire) |
 | `AuthorizerAccessToken::getToken`, `__toString` | `TokenProvider::token` and explicit `Token::expose_secret`; no implicit cast. | S1, S5 |
 | `AuthorizerAccessToken::toQuery` | `AuthorizedCorp::client` adds `access_token`. | S1 |
-| `AuthorizerAccessToken::getKey`, `setKey` | Private instance cache; inject a provider to manage persistent keys. | — |
+| `AuthorizerAccessToken::getKey`, `setKey` | Private instance cache. Use `AuthorizedCorp::from_token_provider` to manage credential caching externally. | [`independent_apps_with_the_same_ids_do_not_share_credential_caches`](../src/open_work/tests.rs) (same CorpID/permanent code, separate requests with the correct suite token, then separate cache hits); S1 (injection). |
 | `AuthorizerAccessToken::refresh` | `AuthorizerAccessToken::refresh` exchanges the permanent code using the suite token even with a valid cached corp token, then caches the replacement. | S1 (explicit refresh and subsequent cache hit) |
 | `Encryptor::__construct` | `callback::Encryptor::new` or provider `CallbackConfig` with an exact corp receiver. | S5 |
 | `JsApiTicket::__construct` | Constructed by `AuthorizedCorp`; holds separate corp and agent caches. | S4 |
@@ -294,7 +295,7 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `JsApiTicket::setKey`, `getKey`, `getAgentKey` | Private cache partitioned by corp instance and agent ID; no PHP cache-key API. | S4 (partitioning) |
 | `JsApiTicket::createAgentConfigSignature` | `JsApiTicket::agent_config`. | S4 |
 | `ProviderAccessToken::__construct`, `getToken` | `ProviderAccessToken::new`, `TokenProvider::token`; request uses the provider secret. | S1 |
-| `ProviderAccessToken::getKey`, `setKey` | Private cache; inject a provider for external key policies. | — |
+| `ProviderAccessToken::getKey`, `setKey` | Private instance cache; `OpenWork::with_provider_token` injects a provider for a caller-owned key policy. | Same cache isolation test (two apps sharing a CorpID cache distinct provider tokens); S1 (injected token on the provider client). |
 | `ProviderAccessToken::toQuery` | `OpenWork::provider_client` adds `provider_access_token`. | S1 |
 | `ProviderAccessToken::refresh` | `ProviderAccessToken::refresh` requests a new provider token even with a valid cached token, and replaces the cache on success. | S1 (explicit refresh and subsequent cache hit) |
 | `Server::__construct`, `serve` | `OpenWorkServer::new` / `serve_http`, `serve_http_with` or `serve`; encrypted challenge/POST, success ACK or handler reply. | S5 (HTTP challenge requires the provider receiver), S6, S7 (dispatch), S1 (`missing_ticket_does_not_send_credentials_and_push_enables_suite_fetch`: async handler uses the stored ticket to fetch a suite token before ACK) |
@@ -309,7 +310,7 @@ Evidence in [`open_work/tests.rs`](../src/open_work/tests.rs):
 | `Server::getRequestMessage` | `webhook::read_post` preserves the raw request for `OpenWorkServer::decode`. | S5 (byte-for-byte equality with the signed suite-ticket XML, followed by verified decoding and ticket storage from the retained query and body) |
 | `Server::getDecryptedMessage` | `OpenWorkServer::decode` verifies inner fields and persists valid suite tickets. | S5 |
 | `SuiteAccessToken::__construct`, `getToken` | `SuiteAccessToken::new` with an explicit store, `TokenProvider::token`; no request if the ticket is missing. | S1 |
-| `SuiteAccessToken::getKey`, `setKey` | Private cache; custom providers own external cache keys. | — |
+| `SuiteAccessToken::getKey`, `setKey` | Private instance cache; `OpenWork::with_suite_token` injects a provider for a caller-owned key policy. | Same cache isolation test (two apps sharing a SuiteID request and cache separate tokens with their own tickets); scoped provider override test in the same module. |
 | `SuiteAccessToken::toQuery`, `refresh` | `OpenWork::suite_client` adds `suite_access_token`; `SuiteAccessToken::refresh` reads the latest pushed ticket. | S1 |
 | `SuiteEncryptor::__construct` | `callback::Encryptor::new` or suite `CallbackConfig` with an exact SuiteID receiver. | S5 |
 | `SuiteTicket::__construct`, `getKey`, `setKey` | `SuiteTicket::default` or custom per-suite store; no string key API. | S1, S5 |
@@ -349,9 +350,9 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Application::getValidator` | `Merchant::verify_v3` or the integrated verifier on `Pay`. | P1, P2 |
 | `Application::setValidator` | No verifier bypass or replacement in built-in Pay paths. Supply trusted verification keys. | P1, P2 |
 | `Application::getServer` | Merchant `serve_v3_http`, `serve_v2_http` or `serve_xml_event_http`. | P4 |
-| `Application::setServer` | Framework owns custom callback routes. | — |
-| `Application::setConfig` | Construct a new merchant/client with the desired settings. | — |
-| `Application::getConfig` | Keep the configuration at the application boundary. | — |
+| `Application::setServer` | The framework owns the callback route and supplies a handler to the applicable `Merchant` notification adapter. | P4 (`pay_http_adapter_only_acknowledges_verified_and_processed_events`: host handler runs for a verified request and can fail it without ACK) |
+| `Application::setConfig` | Construct a new `Merchant` and `Pay` client with the desired settings. | [`rebuilding_pay_client_uses_the_replacement_merchant_configuration`](../src/pay/tests.rs) (new origin and merchant ID reach the transport, and the retained client keeps its original settings) |
+| `Application::getConfig` | Keep input settings at the application boundary; `Pay::merchant().merchant_id()` exposes the merchant identity. | Same test asserts what each client exposes matches its outgoing authorization header. |
 | `Application::getClient` | `Pay::new` / `at_origin`. | P1, P2 |
 | `Application::setClient` | `Pay::with_transport`; signing and verification stay on the SDK path. | P2, P6 |
 | `Client::__construct` | `Pay::new` / `at_origin`, `with_transport` and `with_header`. Typed settings; default HTTPS transport without redirects. | P1, P2 |
@@ -488,7 +489,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `RequestWithPresets::withFileContents` | Supply bytes to `Multipart::file`. | H3 |
 | `RequestWithPresets::withFiles` | Chain `Multipart::file` for each file and send the form with `RequestOptions::multipart`; for streaming, chain `reqwest::multipart::Form::file` and send with `ApiClient::upload` and `UploadBody::Multipart`. | H3 (buffered transport and streamed loopback HTTP: two binary file parts in one request, with distinct field names, filenames, media types and exact bytes) |
 | `RequestWithPresets::mergeThenResetPrepends` | Request options are passed by value; client query presets remain immutable per call. | H1 |
-| `RequestWithPresets::handleMagicWithCall` | No PHP magic or `WithFooAs` keys; use explicit field names. | — |
+| `RequestWithPresets::handleMagicWithCall` | Set the final wire field name explicitly in `RequestOptions` or the serialized request type. | H6 (the caller uses `sub_appid` as the final key; the actual PATCH JSON contains that exact name). |
 | `RequestUtil::mergeDefaultRetryOptions` | `RetryOptions { …, ..Default::default() }`. | H5 and [backoff tests](../src/kernel/retry.rs) |
 | `RequestUtil::formatDefaultOptions` | Use typed options, origin and custom `Transport`; no Symfony option bag. | H1 |
 | `RequestUtil::formatOptions` | Callers select `query`, `json`, `xml`, `form` or raw `body`. | H1, H3, M3 |
@@ -514,7 +515,7 @@ Evidence in [`kernel/client.rs`](../src/kernel/client.rs):
 | `Response::saveAs` | `StreamingResponse::write_to` with a caller-opened file or `tokio::fs::write` with `ApiResponse::bytes`. | H4 (`writes_streamed_download_to_file_without_changing_bytes` checks the completed temporary file byte-for-byte across multiple binary frames) |
 | `Response::offsetExists`, `offsetGet` | Decode to a `Value`, then use `get`. | H2 (explicit null versus missing) |
 | `Response::offsetSet`, `offsetUnset` | `ApiResponse` is immutable; update a separate decoded value. | H2 (replace and remove fields in the decoded JSON without changing the response) |
-| `Response::__call` | No dynamic proxy to the transport response. | — |
+| `Response::__call` | Typed SDK and `http` response methods replace access to standard parts of the response. | No SDK equivalent for invoking a transport's arbitrary runtime methods. |
 | `Response::getStatusCode` | `ApiResponse::status` / `StreamingResponse::status`. | H2, H4 |
 | `Response::getHeaders` | `ApiResponse::headers` / `StreamingResponse::headers`. | H2, H4 |
 | `Response::getContent` | `ApiResponse::bytes`, `into_bytes` or `text`. | H2 |
@@ -545,7 +546,7 @@ distinguish an SDK entry from functionality owned by a Rust library or caller.
 | `Message::getOriginalContents` | Retain the original request with `webhook::read_post`; `Message` exposes decoded fields, not the wire bytes. | O4, W5, C1, S5 (raw XML bytes compared before verified decode) |
 | `Message::__toString` | Serialize `Message::value` explicitly. Debug is redacted. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` (explicit serialization) |
 | `Encryptor::__construct` | `callback::Encryptor::new` or `from_config`; exact receiver policy. | [Callback tests](../src/callback/tests.rs) `incoming_receiver_override_is_exact_and_does_not_change_reply_receiver` |
-| `Encryptor::getToken` | Keep the callback token in caller configuration if needed; no sensitive getter. | — |
+| `Encryptor::getToken` | Keep the token in the caller's secret configuration; `Encryptor` does not expose it. | [`invalid_configuration_and_reply_return_redacted_errors`](../src/callback/tests.rs) checks the encryptor's Debug output omits token, AES key and receiver. |
 | `Encryptor::encrypt` | `callback::Encryptor::encrypt` chooses an explicit `CallbackFormat`. | [Callback tests](../src/callback/tests.rs) `xml_replies_use_signed_xml_envelope_and_keep_plain_ack` |
 | `Encryptor::encryptAsXml`, `encryptAsJson` | `Encryptor::encrypt` with `Xml` or `Json`, or `EncryptedPayload::serialize`. | [Callback tests](../src/callback/tests.rs) `xml_replies_use_signed_xml_envelope_and_keep_plain_ack`, `work_bot_json_requires_empty_receiver_and_encrypts_stream_replies` |
 | `Encryptor::encryptAsArray` | `Encryptor::encrypt_payload` returns typed ciphertext, signature, timestamp and nonce. | [Callback tests](../src/callback/tests.rs) `incoming_receiver_override_is_exact_and_does_not_change_reply_receiver` |
@@ -564,11 +565,11 @@ distinguish an SDK entry from functionality owned by a Rust library or caller.
 | `ServerResponse::getStatusCode`, `withStatus` | `status()` / `status_mut()`. | H2 |
 | `ServerResponse::getReasonPhrase` | `StatusCode::canonical_reason`; HTTP version and transport determine wire representation. | H2 (read the canonical phrase after updating the framework response status) |
 | `ServerResponse::send`, `sendHeaders`, `sendContent`, `closeOutputBuffers` | Return an `http::Response` to the host server; no PHP process-output control. | Webhook doctest |
-| `ServerResponse::__toString` | No default raw HTTP serialization; inspect header/body values separately. | — |
-| `Support\Arr::get`, `exists`, `has` | Typed fields, `HashMap::get`/`contains_key`, or `Value::pointer` for nested data. | — |
-| `Support\Arr::set`, `dot` | Manipulate caller-owned Rust values; no PHP dot-flattening API. | — |
+| `ServerResponse::__toString` | The host HTTP server serializes the response. Use typed accessors to inspect its status, headers and body. | H2 checks the converted response's wire body and header/status parts. No SDK equivalent for a raw HTTP string cast. |
+| `Support\Arr::get`, `exists`, `has` | Typed fields, `HashMap::get`/`contains_key`, or `Value::pointer` for nested data. | Standard library or Serde; no SDK helper. |
+| `Support\Arr::set`, `dot` | Manipulate caller-owned Rust values. | Standard library or Serde; no SDK helper for PHP dot-flattening. |
 | `Support\Str::random` | SDK nonces use the OS random source. Generic random strings belong to the caller. | W2, P5 |
-| `Support\Str::snakeCase` | Configure Serde renames explicitly; no generic casing function. | — |
+| `Support\Str::snakeCase` | Use explicit Serde field names or `rename_all` on request types. | Serde owns case conversion; no SDK helper. |
 | `Support\UserAgent::create` | Use `RequestOptions::header` or the transport to select a user agent. No PHP/Symfony runtime user-agent format. | H4 (loopback peer checks the exact caller-supplied `User-Agent`) |
 | `Support\MessageParser::parse`, `Support\Xml::parse` | Verified callback decode or typed `ApiResponse::xml`; generic XML/JSON parsing belongs to the caller. | [Callback tests](../src/callback/tests.rs) `parses_entities_cdata_and_json_types_but_rejects_ambiguous_envelopes` |
 | `Support\Xml::build` | `RequestOptions::xml` or protocol-specific reply/signing methods. | P3, [callback tests](../src/callback/tests.rs) `handler_order_and_xml_reply_support_repeated_elements_and_escaping` |

@@ -555,6 +555,51 @@ async fn v3_signs_the_exact_transport_target_and_body_then_checks_the_response()
 }
 
 #[tokio::test]
+async fn rebuilding_pay_client_uses_the_replacement_merchant_configuration() {
+    let fixture = Arc::new(Fixture(|request: HttpRequest| {
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(request.url.path(), "/v3/example");
+        let origin = request.url.host_str().unwrap();
+        let merchant_id = match origin {
+            "api.mch.weixin.qq.com" => MCH,
+            "api2.mch.weixin.qq.com" => "1900000002",
+            _ => panic!("unexpected Pay origin"),
+        };
+        let auth = request.headers["authorization"].to_str().unwrap();
+        assert!(auth.contains(&format!("mchid=\"{merchant_id}\",")));
+        signed_response(
+            serde_json::to_string(&json!({"merchant_id":merchant_id}))
+                .unwrap()
+                .as_bytes(),
+        )
+    }));
+    let original = Pay::new(merchant())
+        .unwrap()
+        .with_transport(fixture.clone());
+    let merchant_id = "1900000002";
+    let replacement = Pay::at_origin(
+        Merchant::from_pem(merchant_id, KEY, CERT, V3_KEY)
+            .unwrap()
+            .with_platform_public_key(ID, PLATFORM_PUBLIC)
+            .unwrap(),
+        "https://api2.mch.weixin.qq.com",
+    )
+    .unwrap()
+    .with_transport(fixture);
+    for (client, merchant_id) in [
+        (&original, MCH),
+        (&replacement, merchant_id),
+        (&original, MCH),
+    ] {
+        assert_eq!(client.merchant().merchant_id(), merchant_id);
+        assert_eq!(
+            client.get::<Value>("/v3/example", &[]).await.unwrap(),
+            json!({"merchant_id":merchant_id})
+        );
+    }
+}
+
+#[tokio::test]
 async fn explicit_serial_header_sends_the_trusted_serial_and_rejects_unknown_keys() {
     const CERT_SERIAL: &str = "D1234567";
 
