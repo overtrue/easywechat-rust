@@ -35,7 +35,10 @@ pub use merchant::{Merchant, PlatformCertificate};
 pub use notification::{Notification, UnverifiedRefund, V2_SUCCESS_ACK, V3_SUCCESS_ACK};
 pub use utils::PaySignType;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::{
+    fmt,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use ring::rand::{SecureRandom, SystemRandom};
 use thiserror::Error;
@@ -64,10 +67,52 @@ pub enum PayError {
     HttpStatus(u16),
     #[error("WeChat Pay rejected the request")]
     Rejected,
+    /// A verified APIv2 XML response with `return_code=SUCCESS` and `result_code=FAIL`.
+    #[error("WeChat Pay rejected the APIv2 request")]
+    #[non_exhaustive]
+    V2Business {
+        /// The bounded `err_code` from the verified response.
+        code: V2ErrorCode,
+    },
     #[error("WeChat Pay bill does not match its verified digest")]
     BillDigestMismatch,
     #[error("could not read or write the WeChat Pay file")]
     FileIo,
+}
+
+/// A WeChat Pay APIv2 business error code. Debug output omits the code.
+#[derive(Clone, PartialEq, Eq)]
+pub struct V2ErrorCode(Box<str>);
+
+impl V2ErrorCode {
+    /// The exact error code from the signed XML response (at most 32 ASCII bytes).
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        if value.is_empty() || value.len() > 32 {
+            return None;
+        }
+        // Legacy contract APIs also document space-separated codes and negative numbers.
+        let valid = if let Some(digits) = value.strip_prefix('-') {
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+        } else {
+            value.split(' ').all(|word| {
+                !word.is_empty()
+                    && word.bytes().all(|byte| {
+                        byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_'
+                    })
+            })
+        };
+        valid.then(|| Self(value.into()))
+    }
+}
+
+impl fmt::Debug for V2ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("V2ErrorCode([redacted])")
+    }
 }
 
 fn now() -> Result<u64, PayError> {

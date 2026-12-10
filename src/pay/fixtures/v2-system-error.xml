@@ -1,0 +1,1 @@
+<xml><return_code><![CDATA[SUCCESS]]></return_code><result_code>FAIL</result_code><appid>wx-fixture</appid><mch_id>1900000001</mch_id><nonce_str>response-nonce</nonce_str><err_code>SYSTEMERROR</err_code><err_code_des><![CDATA[sensitive merchant detail: merchant-private-473]]></err_code_des><sign>DA0ED3DB6B0639F019B619385C0EBDFB</sign></xml>

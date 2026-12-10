@@ -19,7 +19,7 @@ use tokio_util::io::StreamReader;
 
 use super::{
     legacy::{check_success, parse_xml, xml},
-    nonce, now, Merchant, PayError, PlatformCertificate, V2Algorithm, V2Fields,
+    nonce, now, Merchant, PayError, PlatformCertificate, V2Algorithm, V2ErrorCode, V2Fields,
 };
 use crate::kernel::{
     HttpRequest, HttpResponse, ReqwestTransport, StreamingResponse, Transport, UploadBody,
@@ -656,15 +656,24 @@ impl Pay {
         policy: V2ResponseSignature,
     ) -> Result<V2Fields, PayError> {
         let fields = parse_xml(bytes, &["xml"])?;
-        if fields.contains_key("sign") {
+        let signed = fields.contains_key("sign");
+        if signed {
             self.merchant.verify_v2(&fields, algorithm)?;
-        } else if policy == V2ResponseSignature::Required {
-            // Protocol failures can be unsigned. No response fields are returned
-            // in that case, and unsigned successes still fail closed.
-            check_success(&fields)?;
+            if fields.get("return_code").map(String::as_str) == Some("SUCCESS")
+                && fields.get("result_code").map(String::as_str) == Some("FAIL")
+            {
+                return Err(fields
+                    .get("err_code")
+                    .and_then(|code| V2ErrorCode::parse(code))
+                    .map_or(PayError::Rejected, |code| PayError::V2Business { code }));
+            }
+        }
+        // Protocol failures can be unsigned. No response fields are returned
+        // in that case, and unsigned successes still fail closed by default.
+        check_success(&fields)?;
+        if !signed && policy == V2ResponseSignature::Required {
             return Err(PayError::InvalidSignature);
         }
-        check_success(&fields)?;
         Ok(fields)
     }
 

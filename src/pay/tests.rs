@@ -26,6 +26,9 @@ const V3_KEY: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
 const V2_KEY: &str = "mock-v2-secret-key";
 const BODY: &[u8] = include_bytes!("fixtures/notification.json");
 const LEGACY_RESPONSE: &[u8] = include_bytes!("fixtures/v2-response.xml");
+// These orderquery responses were signed independently with Python hashlib.
+const V2_ORDER_NOT_FOUND: &str = include_str!("fixtures/v2-order-not-found.xml");
+const V2_SYSTEM_ERROR: &str = include_str!("fixtures/v2-system-error.xml");
 
 fn merchant() -> Merchant {
     Merchant::from_pem(MCH, KEY, CERT, V3_KEY)
@@ -858,6 +861,176 @@ async fn v2_request_response_algorithms_and_explicit_unsigned_endpoints() {
         rejected.v2_post("/pay/orderquery", V2Fields::new()).await,
         Err(PayError::Rejected)
     );
+}
+
+#[tokio::test]
+async fn v2_orderquery_preserves_distinct_verified_business_codes_without_retrying() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    for (response, expected_code) in [
+        (V2_ORDER_NOT_FOUND, "ORDERNOTEXIST"),
+        (V2_SYSTEM_ERROR, "SYSTEMERROR"),
+    ] {
+        let called = AtomicBool::new(false);
+        let client = pay_with(move |request| {
+            assert!(!called.swap(true, Ordering::Relaxed));
+            assert_eq!(request.method, Method::POST);
+            assert_eq!(request.url.path(), "/pay/orderquery");
+            assert_eq!(
+                request.body.as_slice(),
+                b"<xml><appid>wx-fixture</appid><mch_id>1900000001</mch_id><nonce_str>query-nonce</nonce_str><out_trade_no>fixture-order</out_trade_no><sign>09B7564F58141732F3BD23DE34CAD53F</sign></xml>"
+            );
+            HttpResponse::new(StatusCode::OK, response.as_bytes())
+        });
+        let error = client
+            .v2_post(
+                "/pay/orderquery",
+                fields(&[
+                    ("appid", "wx-fixture"),
+                    ("mch_id", MCH),
+                    ("nonce_str", "query-nonce"),
+                    ("out_trade_no", "fixture-order"),
+                ]),
+            )
+            .await
+            .unwrap_err();
+        let PayError::V2Business { ref code, .. } = error else {
+            panic!("expected a verified business error, got {error:?}");
+        };
+        assert_eq!(code.as_str(), expected_code);
+        assert_eq!(
+            format!("{error:?}"),
+            "V2Business { code: V2ErrorCode([redacted]) }"
+        );
+        assert_eq!(error.to_string(), "WeChat Pay rejected the APIv2 request");
+    }
+}
+
+#[tokio::test]
+async fn v2_checked_xml_get_and_presigned_post_preserve_verified_business_codes() {
+    let get = pay_with(|request| {
+        assert_eq!(request.method, Method::GET);
+        assert_eq!(request.url.path(), "/papay/entrustweb");
+        assert!(request.body.is_empty());
+        let query = request.url.query_pairs().into_owned().collect();
+        merchant().verify_v2(&query, V2Algorithm::Md5).unwrap();
+        HttpResponse::new(StatusCode::OK, V2_ORDER_NOT_FOUND.as_bytes())
+    });
+    let error = get
+        .v2_get(
+            "/papay/entrustweb",
+            fields(&[("nonce_str", "query-nonce")]),
+            V2ResponseSignature::EndpointOmitsSignature,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, PayError::V2Business { code, .. } if code.as_str() == "ORDERNOTEXIST"));
+
+    let body = b"<xml>\n<appid>wx-fixture</appid><mch_id>1900000001</mch_id><nonce_str>query-nonce</nonce_str><out_trade_no>fixture-order</out_trade_no><sign>09B7564F58141732F3BD23DE34CAD53F</sign>\n</xml>";
+    let post = pay_with(move |request| {
+        assert_eq!(request.method, Method::POST);
+        assert_eq!(request.url.path(), "/pay/orderquery");
+        assert_eq!(request.body.as_slice(), body);
+        HttpResponse::new(StatusCode::OK, V2_SYSTEM_ERROR.as_bytes())
+    });
+    let error = post
+        .v2_post_xml(
+            "/pay/orderquery",
+            body.to_vec(),
+            V2ResponseSignature::Required,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, PayError::V2Business { code, .. } if code.as_str() == "SYSTEMERROR"));
+}
+
+#[tokio::test]
+async fn v2_unsigned_tampered_or_malformed_failures_do_not_expose_codes() {
+    let unsigned = V2_ORDER_NOT_FOUND.replace("<sign>4A6ABD47D8A5E36C92FE40C269F44386</sign>", "");
+    let cases = [
+        (unsigned.clone(), StatusCode::OK, PayError::Rejected),
+        (
+            unsigned.replace("<![CDATA[SUCCESS]]>", "FAIL"),
+            StatusCode::OK,
+            PayError::Rejected,
+        ),
+        (
+            V2_ORDER_NOT_FOUND.replace("ORDERNOTEXIST", "SYSTEMERROR"),
+            StatusCode::OK,
+            PayError::InvalidSignature,
+        ),
+        (
+            V2_ORDER_NOT_FOUND.replace("4A6ABD47D8A5E36C92FE40C269F44386", ""),
+            StatusCode::OK,
+            PayError::InvalidSignature,
+        ),
+        (
+            V2_ORDER_NOT_FOUND.replace("</xml>", "<err_code>SYSTEMERROR</err_code></xml>"),
+            StatusCode::OK,
+            PayError::InvalidMessage,
+        ),
+        (
+            V2_ORDER_NOT_FOUND.to_owned(),
+            StatusCode::BAD_REQUEST,
+            PayError::HttpStatus(400),
+        ),
+    ];
+    for (body, status, expected) in cases {
+        let client = pay_with(move |_| HttpResponse::new(status, body.as_bytes()));
+        for policy in [
+            V2ResponseSignature::Required,
+            V2ResponseSignature::EndpointOmitsSignature,
+        ] {
+            assert_eq!(
+                client
+                    .v2_post_with_policy("/pay/orderquery", V2Fields::new(), policy)
+                    .await
+                    .unwrap_err(),
+                expected
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn v2_verified_unusable_codes_and_unrecognized_failure_statuses_remain_rejected() {
+    let merchant = merchant();
+    for (return_code, result_code, code) in [
+        ("SUCCESS", "FAIL", None),
+        ("SUCCESS", "FAIL", Some("")),
+        ("SUCCESS", "FAIL", Some(" SYSTEMERROR")),
+        ("SUCCESS", "FAIL", Some("SYSTEM\nERROR")),
+        ("SUCCESS", "FAIL", Some("ERROR: merchant-private-473")),
+        ("SUCCESS", "FAIL", Some("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567")),
+        ("FAIL", "FAIL", Some("ORDERNOTEXIST")),
+        ("", "FAIL", Some("ORDERNOTEXIST")),
+        ("SUCCESS", "OTHER", Some("ORDERNOTEXIST")),
+    ] {
+        let mut response = fields(&[("return_code", return_code), ("result_code", result_code)]);
+        if let Some(code) = code {
+            response.insert("err_code".into(), code.into());
+        }
+        let sign = merchant.v2_signature(&response, V2Algorithm::Md5).unwrap();
+        response.insert("sign".into(), sign);
+        let body = legacy::xml(&response).unwrap();
+        let client = pay_with(move |_| HttpResponse::new(StatusCode::OK, body.as_slice()));
+        assert_eq!(
+            client.v2_post("/pay/orderquery", V2Fields::new()).await,
+            Err(PayError::Rejected)
+        );
+    }
+}
+
+#[test]
+fn v2_business_code_accepts_documented_formats_and_length_boundary() {
+    for value in [
+        "SIGN_ERROR",
+        "PARAMETER FAIL",
+        "-25",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456",
+    ] {
+        assert_eq!(V2ErrorCode::parse(value).unwrap().as_str(), value);
+    }
 }
 
 #[tokio::test]

@@ -120,6 +120,12 @@ below summarizes product behavior and does not establish per-method coverage.
   connecting or waiting for data, allowing downloads to run longer while active.
   For other file endpoints with unsigned responses, `v3_download_file` makes the
   signed GET. Preserve original notification headers and body bytes.
+  Checked v2 XML requests expose `PayError::V2Business { code, .. }` only for a
+  verified `return_code=SUCCESS`, `result_code=FAIL` reply with a supported
+  `err_code`. Read it explicitly with `code.as_str()`; for example, the
+  [order-query API](https://pay.weixin.qq.com/wiki/doc/api/jsapi.php?chapter=9_2)
+  distinguishes `ORDERNOTEXIST` from `SYSTEMERROR`. Unsigned failures remain
+  `PayError::Rejected` and the SDK does not retry payment calls.
   Unauthenticated legacy ECB refund data is returned as `UnverifiedRefund`;
   confirm it via an authenticated query before using it.
 

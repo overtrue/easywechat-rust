@@ -355,7 +355,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Application::getClient` | `Pay::new` / `at_origin`. | P1, P2 |
 | `Application::setClient` | `Pay::with_transport`; signing and verification stay on the SDK path. | P2, P6 |
 | `Client::__construct` | `Pay::new` / `at_origin`, `with_transport` and `with_header`. Typed settings; default HTTPS transport without redirects. | P1, P2 |
-| `Client::request` | `request_v3`, `request_v3_verified`, `request_v3_with_authorization`, or explicit v2 methods. Dedicated signed file endpoints are separate. See below. | P2, P3, P7 |
+| `Client::request` | `request_v3`, `request_v3_verified`, `request_v3_with_authorization`, or explicit v2 methods. Checked v2 XML replies expose `PayError::V2Business` with an explicit error code only after signature verification. Dedicated signed file endpoints are separate. | P2, P3, P7; [`v2_orderquery_preserves_distinct_verified_business_codes_without_retrying`](../src/pay/tests.rs), `v2_checked_xml_get_and_presigned_post_preserve_verified_business_codes`, and `v2_unsigned_tampered_or_malformed_failures_do_not_expose_codes` |
 | `Client::withSerialHeader` | `Pay::with_serial_header` sets `Wechatpay-Serial` for v3 requests to a trusted certificate serial or public-key ID and rejects unknown values before transport. PHP can set an arbitrary serial for the next request. | P2 (default and explicit non-default selection; unknown serial rejection) |
 | `Client::__call` | Explicit headers, URL queries and typed payloads; no dynamic aliases/transport proxy. | P2, P3 |
 | `Client::uploadMedia` | `Pay::upload_media` / `upload_media_file`; signs the exact `meta` JSON and verifies the response. | P6 |
@@ -376,7 +376,7 @@ Evidence in [`pay/tests.rs`](../src/pay/tests.rs):
 | `Server::serve` | Explicit `serve_v3_http`, `serve_v2_http`, `serve_xml_event_http`; verified input and ACK after success. | P4 |
 | `Server::handlePaid` | `Notification::is_paid` in a handler: `TRANSACTION.SUCCESS` with successful `trade_state`. | P4 |
 | `Server::handleRefunded` | `Notification::is_refunded` in a handler: `REFUND.SUCCESS`, `REFUND.ABNORMAL`, `REFUND.CLOSED`. The predicate identifies the event category; it does not indicate success. | P4 |
-| `Server::getRequestMessage` | `Merchant::notification`, `v2_notification`, `decrypt_xml_event`, or `decrypt_legacy_refund`. Legacy ECB exposes only unverified lookup hints. | P4 |
+| `Server::getRequestMessage` | `Merchant::notification`, `v2_notification`, `decrypt_xml_event`, or `decrypt_legacy_refund`. XML-GCM requires the `event_algorithm` marker used by the upstream fixture; PHP infers it from the encrypted fields. Legacy ECB exposes only unverified lookup hints. | P4 |
 | `Server::getDecryptedMessage` | Alias upstream; same verified decoding methods in Rust. | P4 |
 | `Message::getOriginalAttributes` | `Notification::envelope` exposes authenticated JSON; preserve original request bytes independently. | P4 (the verified envelope equals the entire parsed fixture, including the encrypted resource) |
 | `Message::getEventType` | `Notification::event_type` on a verified JSON notification. | P4 (direct assertions for `TRANSACTION.SUCCESS` and all three signed refund event types) |
