@@ -1,4 +1,8 @@
-# EasyWeChat 6.20.0 compatibility
+# Migrate from EasyWeChat to wekit
+
+Use the [integration guide](integration.md) to set up a new Rust integration.
+Use this page for behavior differences and the [method inventory](upstream-methods.md)
+to look up a specific PHP method. Both migration references describe `main`.
 
 Reference: [w7corp/easywechat 6.20.0](https://github.com/w7corp/easywechat/tree/6.20.0), commit
 [`314b4f5`](https://github.com/w7corp/easywechat/commit/314b4f5b4b32f95b0ebd8beef4fa82cd20658910).

@@ -1,5 +1,8 @@
 # EasyWeChat 6.20.0 public-method inventory
 
+For setup examples, see the [integration guide](integration.md). For storage,
+callbacks, and retry differences, see the [migration notes](upstream.md).
+
 Baseline: [EasyWeChat 6.20.0, `314b4f5`](https://github.com/w7corp/easywechat/tree/314b4f5b4b32f95b0ebd8beef4fa82cd20658910).
 The tables identify the Rust call, the applicable offline evidence, and any
 differences. An adapter or a generic HTTP call does not imply identical PHP

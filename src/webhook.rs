@@ -1,5 +1,11 @@
 //! Adapters for Rust HTTP frameworks that use the `http` and `http-body` crates.
 //!
+//! Route the original request to the callback server for your product. Use
+//! [`CallbackServer::serve_http_with`](crate::callback::CallbackServer::serve_http_with)
+//! to await application work before acknowledging a POST, or
+//! [`Merchant::serve_v3_http`](crate::pay::Merchant::serve_v3_http) for Pay v3
+//! notifications. Return the adapter's HTTP response on success.
+//!
 //! ```no_run
 //! use bytes::Bytes;
 //! use wekit::{callback::{CallbackError, CallbackServer}, webhook::{HttpReply, WebhookError}};

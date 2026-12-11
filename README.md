@@ -7,33 +7,40 @@ An async Rust SDK for WeChat, WeCom, and WeChat Pay.
 Install with `cargo add wekit`. If a project already depends on `weixin`, it
 re-exports the same SDK; use one crate name consistently.
 
+Use the [Rust API docs](https://docs.rs/wekit) for the version in `Cargo.lock`.
+The [integration guide](docs/integration.md) follows `main` and calls out APIs
+that aren't in the [published 0.1.0 crate](https://crates.io/crates/wekit/0.1.0).
+
 1. Identify the product, account type, and operation. Use the table below to find
    the Rust entry point.
-2. Check the [Rust API docs](https://docs.rs/wekit) for the version in your
-   `Cargo.lock`, and use the product's official API docs for paths, fields, and
-   permissions. Use a dedicated SDK method when one exists; otherwise call
-   the documented endpoint through the product's authenticated client.
+2. Use the product's official API docs for paths, fields, and permissions. Use
+   a dedicated SDK method when one exists; otherwise call the documented endpoint
+   through the product's authenticated client.
 3. Keep credentials in the host application's secret store or environment.
    Exercise the integration offline with an injected `Transport` before making
    requests with real credentials.
 
 ## Choose the product
 
-| If the task involves… | Start with |
-| --- | --- |
-| Official Account tokens, OAuth, callbacks, or JS-SDK signatures | `official_account::OfficialAccount` |
-| Mini Program login, session decryption, phone-number codes, or callbacks | `mini_app::MiniApp` |
-| A WeCom organization's own applications, agent tickets, or bot callbacks | `work::Work` and `work::WorkConfig` |
-| A WeChat third-party platform managing authorized Official Accounts or Mini Programs | `open_platform::OpenPlatform` |
-| A WeCom third-party provider managing suites or authorized corporations | `open_work::OpenWork` and `open_work::OpenWorkConfig` |
-| WeChat Pay requests, notifications, certificates, bills, or invocation signatures | `pay::Pay` for requests; `pay::Merchant` for signing, verification, and notifications |
+| If the task involves… | Start with | Guide |
+| --- | --- | --- |
+| Official Account tokens, OAuth, callbacks, or JS-SDK signatures | `official_account::OfficialAccount` | [Official Account](docs/integration.md#official-account) |
+| Mini Program login, session decryption, phone-number codes, or callbacks | `mini_app::MiniApp` | [Mini Program](docs/integration.md#mini-program) |
+| A WeCom organization's own applications, agent tickets, or bot callbacks | `work::Work` and `work::WorkConfig` | [WeCom](docs/integration.md#wecom) |
+| A WeChat third-party platform managing authorized Official Accounts or Mini Programs | `open_platform::OpenPlatform` | [WeChat Open Platform](docs/integration.md#wechat-open-platform) |
+| A WeCom third-party provider managing suites or authorized corporations | `open_work::OpenWork` and `open_work::OpenWorkConfig` | [WeCom service provider](docs/integration.md#wecom-service-provider) |
+| WeChat Pay requests, notifications, certificates, bills, or invocation signatures | `pay::Pay` for requests; `pay::Merchant` for signing, verification, and notifications | [WeChat Pay](docs/integration.md#wechat-pay) |
 
 ## Example: call an Official Account endpoint
 
-For a standalone Tokio binary, add `serde_json` and Tokio with the
-`macros,rt-multi-thread` features. Read `WECHAT_APP_ID` and `WECHAT_APP_SECRET`
-from the environment. `OfficialAccount::new` selects the stable token protocol;
-the authenticated client fetches the token on demand and reuses it.
+This example works with `wekit` 0.1.0. In a standalone Tokio binary, add the
+dependencies below and supply `WECHAT_APP_ID` and `WECHAT_APP_SECRET` through
+the environment. The client fetches a stable application token on demand.
+
+```sh
+cargo add wekit serde_json
+cargo add tokio --features macros,rt-multi-thread
+```
 
 ```rust
 use wekit::official_account::OfficialAccount;
@@ -49,9 +56,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-Use `OfficialAccount::from_config` with `TokenMode::Legacy` when you need the
-legacy token protocol. Call `refresh_stable_access_token` only when you intend
-to ask WeChat to rotate a stable token.
+This calls the [follower-list endpoint](https://developers.weixin.qq.com/doc/subscription/api/usermanage/userinfo/api_getfans.html).
+The account needs permission to list followers. To test without an account,
+use the [offline fixture](docs/integration.md#test-without-credentials).
 
 ## Integration rules
 
@@ -62,12 +69,8 @@ to ask WeChat to rotate a stable token.
   `kernel::ApiClient` and `RequestOptions` for JSON, XML, form and multipart
   business requests; use `pay::Pay` for signed payment requests.
 - **Callbacks and OAuth:** Pass the original `http::Request` to the product's
-  `serve_http` adapter. Use `serve_http_with(request, |message| async move { ... })`
-  to await application work before acknowledging; Pay's notification adapters
-  take an async handler directly. If the application needs to keep the raw body,
-  use `webhook::read_post` and pass the retained query and body to the product's
-  verifier. The host owns OAuth `state`, callback deduplication, and persistent
-  credential storage when needed.
+  callback adapter. The host owns OAuth `state`, callback deduplication, and
+  persistent credential storage. See [callback routing and acknowledgements](docs/integration.md#serve-callbacks).
 - **Payments and large files:** Configure trusted verification keys for Pay v3.
   Choose `Merchant::serve_v3_http`, `serve_v2_http`, or `serve_xml_event_http`
   for the configured notification protocol. Use `ApiClient::execute_stream`

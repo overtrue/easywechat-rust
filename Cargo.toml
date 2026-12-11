@@ -6,7 +6,18 @@ license = "MIT"
 repository = "https://github.com/overtrue/wekit"
 readme = "README.md"
 publish = ["crates-io"]
-include = ["src/**", "examples/**", "docs/upstream.md", "docs/upstream-methods.md", "README.md", "LICENSE", "Cargo.toml", "Cargo.lock"]
+include = [
+    "src/**",
+    "examples/**",
+    "docs/integration.md",
+    "docs/upstream.md",
+    "docs/upstream-methods.md",
+    "README.md",
+    "LICENSE",
+    "Cargo.toml",
+    "Cargo.lock",
+    "!**/.DS_Store",
+]
 description = "An async Rust SDK for the WeChat and WeCom APIs"
 
 [workspace]

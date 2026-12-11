@@ -1,14 +1,13 @@
 //! WeCom service-provider and third-party suite integration.
 //!
-//! Based on EasyWeChat 6.20.0 `src/OpenWork` and its OpenWork documentation.
-//! Provider, suite, and authorized-corporation credentials are deliberately separate.
-//! Generic clients expose the rest of WeCom's API without generated endpoint wrappers.
-//! All caches are process-local; keep application/token-provider instances alive and
-//! use [`SuiteTicketStore`] or custom kernel token providers for shared storage.
+//! Use [`OpenWork::provider_client`] for provider APIs, [`OpenWork::suite_client`]
+//! for suite APIs, and [`AuthorizedCorp::client`] for requests on behalf of an
+//! authorized corporation. Reuse these application instances to keep their
+//! process-local caches. Supply a [`SuiteTicketStore`] to retain tickets across restarts.
 //!
 //! ```no_run
 //! use wekit::open_work::{OpenWork, OpenWorkConfig, OAuthScope};
-//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! # async fn example(returned_auth_code: &str) -> Result<(), Box<dyn std::error::Error>> {
 //! let app = OpenWork::new(OpenWorkConfig::new(
 //!     "provider-corp-id", "provider-secret", "suite-id", "suite-secret",
 //! ))?;
@@ -17,11 +16,12 @@
 //! let install = app.authorization_url(
 //!     code.expose_secret(), "https://example.com/install-return", "storedRandomState",
 //! )?;
-//! // After checking callback state, exchange its auth_code and securely persist the result.
-//! let authorization = app.exchange_authorization("returned-auth-code").await?;
+//! // After checking state, pass the returned auth_code (64–512 bytes) and
+//! // securely persist the authorized CorpID and permanent code.
+//! let authorization = app.exchange_authorization_v2(returned_auth_code).await?;
 //! let corp = authorization.authorized_corp(&app)?;
 //! let agents: serde_json::Value = corp.client().get("cgi-bin/agent/list", &[]).await?;
-//! let login = app.oauth()?.authorization_url(
+//! let login = app.oauth()?.with_current_identity_endpoint().authorization_url(
 //!     "https://example.com/login-return", OAuthScope::Base, "anotherStoredRandomState",
 //! )?;
 //! # let _ = (install, agents, login);
